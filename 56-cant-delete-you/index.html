@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Can't Delete You</title>
+<meta name="description" content="Try to drag her photo to the trash. The trash says no, the Delete button runs away, and it ends up saved to forever/. Free code by @sicscod.drops">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@800;900&family=JetBrains+Mono:wght@500;700&display=block">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+body{background:#ffe9ee}
+canvas{position:fixed;left:0;top:0;width:100%;height:calc(100% - 30px);display:block}
+.credit{position:fixed;left:0;right:0;bottom:0;height:30px;display:flex;align-items:center;justify-content:center;font:500 11.5px "JetBrains Mono",ui-monospace,monospace;color:rgba(255,255,255,.75);background:#3a2330}
+.credit a{color:#fff;text-decoration:none}
+.pre{position:fixed;left:-999px;top:0;visibility:hidden}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="credit">free code by&nbsp;<a href="https://www.instagram.com/sicscod.drops/" target="_blank" rel="noopener">@sicscod.drops</a></div>
+<span class="pre" style="font:800 20px Nunito">a</span><span class="pre" style="font:900 20px Nunito">a</span><span class="pre" style="font:500 20px 'JetBrains Mono'">a</span><span class="pre" style="font:700 20px 'JetBrains Mono'">a</span>
+<script>
+// ===== Can't Delete You · free code by @sicscod.drops =====
+// Try: yoursite/?name=Delly&hue=345   (?auto=1 plays it by itself)
+const P = new URLSearchParams(location.search);
+const hueP = parseFloat(P.get("hue"));
+const CONFIG = {
+  name: (P.get("name") || "Delly").slice(0, 12),              // whose photo it is
+  hue: isFinite(hueP) ? ((hueP % 360) + 360) % 360 : 345,     // 345 pink, 0 red, 280 purple, 200 blue
+  auto: P.get("auto") === "1",                                // a cursor plays the whole thing
+  sound: true,
+  lines: {
+    file: "{name}.jpg",
+    nope: ["nope.", "absolutely not.", "try again? no."],
+    ask: "Delete {name}.jpg?",
+    sub: "This can't be undone.",
+    del: "Delete",
+    keep: "Keep forever ♥",
+    saved: "saved to forever/",
+    bar: "{name}: 100% of my storage",
+  },
+};
+
+// ---------- setup ----------
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+const T0 = performance.now();
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, k) => a + (b - a) * k;
+const sm = x => (x = clamp(x, 0, 1), x * x * (3 - 2 * x));
+const outBack = x => (x = clamp(x, 0, 1), 1 + 2.7 * Math.pow(x - 1, 3) + 1.7 * Math.pow(x - 1, 2));
+const H = (l, s = 80, a = 1, dh = 0) => `hsla(${CONFIG.hue + dh},${s}%,${l}%,${a})`;
+const nm = s => s.replace(/\{name\}/g, CONFIG.name);
+const F = { ui: (w, s) => `${w} ${s}px Nunito, system-ui, sans-serif`, mono: (w, s) => `${w} ${s}px "JetBrains Mono", ui-monospace, monospace` };
+const INK = "#3a2330";
+
+let W = 0, Hh = 0, DPR = 1, S = 1, CW = 360, CH = 380, L = {};
+function resize() {
+  DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; Hh = Math.max(300, innerHeight - 30);
+  cv.width = Math.round(W * DPR); cv.height = Math.round(Hh * DPR);
+  S = Math.min(W / 360, Hh / 380, 2.4); CW = W / S; CH = Hh / S;
+  const cx = CW / 2;
+  L = { cx, home: { x: cx, y: 118 }, trash: { x: cx, y: CH - 70 }, dlg: { x: cx, y: CH * .5 } };
+  L.btnDel = { x: cx - 78, y: L.dlg.y + 34, w: 120, h: 40 };
+  L.btnKeep = { x: cx + 78, y: L.dlg.y + 34, w: 140, h: 40 };
+}
+addEventListener("resize", resize);
+const toU = (x, y) => ({ x: x / S, y: y / S });
+
+// ---------- sound ----------
+let AC = null;
+function audio() { if (!CONFIG.sound) return; try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === "suspended") AC.resume(); } catch (e) { AC = null; } }
+function tone(type, f0, f1, dur, vol) {
+  if (!AC) return; const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur + .02);
+}
+const sfx = { boing: () => tone("sine", 160, 520, .25, .09), click: () => tone("square", 1500, 700, .04, .04),
+  whoosh: () => tone("triangle", 900, 300, .18, .05), chime: () => [0, 4, 7, 12].forEach((s, i) => setTimeout0(() => tone("sine", 660 * 2 ** (s / 12), 660 * 2 ** (s / 12), .5, .06), i * 70)) };
+function setTimeout0(f) { f(); } // keep everything synchronous (no timers)
+
+// ---------- state ----------
+// file: x,y (centre), held | bounce: card flies back from the trash | dialog with a fleeing Delete button | saved
+let now = 0, last = 0;
+const card = { x: 0, y: 0, rot: 0, vx: 0, vy: 0, held: false, home: true, s: 1 };
+let tries = 0, nopeT = -9, lidT = -9, dlgT = -9, dodge = 0, dodgeT = -9, delPos = { x: 0, y: 0 }, delFrom = { x: 0, y: 0 }, delTo = { x: 0, y: 0 }, savedT = -9, parts = [], phase = "idle";
+function reset() {
+  card.x = L.home.x; card.y = L.home.y; card.rot = 0; card.held = false; card.s = 1; card.vx = card.vy = 0;
+  tries = 0; nopeT = lidT = dlgT = dodgeT = savedT = -9; dodge = 0; parts = []; phase = "idle";
+  delPos = { x: L.btnDel.x, y: L.btnDel.y }; delFrom = { ...delPos }; delTo = { ...delPos };
+}
+function overTrash() { return Math.hypot(card.x - L.trash.x, card.y - (L.trash.y - 30)) < 70; }
+function drop() {
+  card.held = false;
+  if (phase !== "idle" || !overTrash()) { phase === "idle" && (card.vx = (L.home.x - card.x) * 4, card.vy = (L.home.y - card.y) * 4); return; }
+  tries++;
+  if (tries < 2) { // the trash spits it back
+    lidT = now; nopeT = now; phase = "bounce"; sfx.boing(); burst(L.trash.x, L.trash.y - 50, 10, .7);
+    card.vx = (Math.random() - .5) * 120; card.vy = -520; card.rot = 0;
+  } else { phase = "dialog"; dlgT = now; sfx.click(); card.vx = (L.home.x - card.x) * 4; card.vy = (L.home.y - card.y) * 4; }
+}
+function tryDelete() {
+  if (phase !== "dialog") return;
+  if (dodge < 3) { dodge++; dodgeT = now; sfx.whoosh(); delFrom = { ...delPos };
+    const spots = [{ x: L.cx - 120, y: L.dlg.y - 70 }, { x: L.cx + 110, y: L.dlg.y + 90 }, { x: L.cx - 112, y: L.dlg.y + 92 }];
+    delTo = spots[(dodge - 1) % 3]; }
+}
+function keep() { if (phase !== "dialog") return; phase = "saved"; savedT = now; sfx.chime(); burst(L.cx, L.trash.y - 40, 40, 1.4); }
+function burst(x, y, n, spd = 1) {
+  for (let i = 0; i < n; i++) { const a = Math.random() * 7, v = (80 + Math.random() * 200) * spd;
+    parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 120, life: 0, max: .9 + Math.random() * .7, s: 7 + Math.random() * 9, dh: [0, 15, -15][i % 3] }); }
+}
+
+// ---------- drawing ----------
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+function heartPath(cx, cy, s) { ctx.beginPath(); for (let i = 0; i <= 48; i++) { const t = i / 48 * Math.PI * 2, x = 16 * Math.sin(t) ** 3, y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+  const px = cx + x / 16 * s, py = cy - (y + 2.5) / 15 * s; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.closePath(); }
+function bg() {
+  const g = ctx.createLinearGradient(0, 0, 0, CH); g.addColorStop(0, H(95, 90)); g.addColorStop(1, H(89, 85, 1, 10)); ctx.fillStyle = g; ctx.fillRect(0, 0, CW, CH);
+  ctx.fillStyle = H(70, 70, .12); for (let i = 0; i < 14; i++) { const x = (i * 71 + now * 8) % (CW + 40) - 20, y = (i * 53) % CH; heartPath(x, y + Math.sin(now + i) * 6, 9); ctx.fill(); }
+  // window title bar
+  rr(10, 8, CW - 20, 28, 9); ctx.fillStyle = "#fff"; ctx.fill();
+  ["#ff5f57", "#febc2e", "#28c840"].forEach((c, i) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(26 + i * 15, 22, 4.5, 0, 7); ctx.fill(); });
+  ctx.fillStyle = INK; ctx.font = F.mono(700, 12); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(phase === "saved" ? "~/forever" : "~/photos", CW / 2, 22.5);
+}
+function photo(w, h) { // the picture inside the file: a tiny sunset with two people and a heart
+  const g = ctx.createLinearGradient(0, -h / 2, 0, h / 2); g.addColorStop(0, H(80, 90, 1, 20)); g.addColorStop(1, H(70, 85, 1, -10));
+  rr(-w / 2, -h / 2, w, h, 8); ctx.fillStyle = g; ctx.fill();
+  ctx.save(); rr(-w / 2, -h / 2, w, h, 8); ctx.clip();
+  ctx.fillStyle = "rgba(255,240,200,.9)"; ctx.beginPath(); ctx.arc(0, h * .12, w * .22, 0, 7); ctx.fill();
+  ctx.fillStyle = H(35, 50, .9, -20); ctx.fillRect(-w / 2, h * .2, w, h * .3);
+  ctx.fillStyle = INK; for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(sx * w * .1, h * .02, w * .055, 0, 7); ctx.fill(); rr(sx * w * .1 - w * .06, h * .07, w * .12, h * .16, w * .05); ctx.fill(); }
+  ctx.fillStyle = H(60, 90); heartPath(0, -h * .2, w * .12); ctx.fill();
+  ctx.restore();
+}
+function drawCard() {
+  const lift = card.held ? 1.06 : 1, s = card.s * lift;
+  ctx.save(); ctx.translate(card.x, card.y); ctx.rotate(card.rot); ctx.scale(s, s);
+  ctx.shadowColor = "rgba(80,20,40,.25)"; ctx.shadowBlur = card.held ? 22 : 12; ctx.shadowOffsetY = card.held ? 12 : 5;
+  rr(-74, -86, 148, 172, 16); ctx.fillStyle = "#fff"; ctx.fill(); ctx.shadowColor = "transparent";
+  ctx.translate(0, -16); photo(126, 118); ctx.translate(0, 16);
+  ctx.fillStyle = INK; ctx.font = F.mono(700, 14); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(nm(CONFIG.lines.file), 0, 64);
+  ctx.restore();
+}
+function drawTrash() {
+  const x = L.trash.x, y = L.trash.y, sv = phase === "saved" ? sm((now - savedT) / .5) : 0;
+  const hover = card.held && overTrash(), shake = hover ? Math.sin(now * 40) * 2 : 0;
+  const lg = now - lidT, lid = lg < .7 ? Math.sin(lg / .7 * Math.PI) * -.9 : 0;
+  ctx.save(); ctx.translate(x + shake, y);
+  if (sv < 1) { ctx.globalAlpha = 1 - sv; ctx.scale(1 - sv * .3, 1 - sv * .3);
+    // body
+    ctx.beginPath(); ctx.moveTo(-46, -62); ctx.lineTo(46, -62); ctx.lineTo(38, 20); ctx.lineTo(-38, 20); ctx.closePath();
+    ctx.fillStyle = hover ? "#ff6b7d" : "#8f8a9a"; ctx.fill();
+    ctx.strokeStyle = "rgba(0,0,0,.18)"; ctx.lineWidth = 3; for (const lx of [-18, 0, 18]) { ctx.beginPath(); ctx.moveTo(lx, -50); ctx.lineTo(lx * .86, 10); ctx.stroke(); }
+    // angry face when it refuses
+    const ang = now - nopeT < 1.3;
+    ctx.fillStyle = "#fff"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 3.5; ctx.lineCap = "round";
+    if (ang) { for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(s * 22, -38); ctx.lineTo(s * 8, -32); ctx.stroke(); } ctx.beginPath(); ctx.arc(0, -10, 8, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); }
+    else { for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(s * 14, -32, 4, 0, 7); ctx.fill(); } ctx.beginPath(); ctx.moveTo(-8, -14); ctx.lineTo(8, -14); ctx.stroke(); }
+    // lid
+    ctx.save(); ctx.translate(-50, -64); ctx.rotate(lid); rr(0, -10, 100, 12, 5); ctx.fillStyle = "#6f6a7a"; ctx.fill(); rr(38, -18, 24, 9, 4); ctx.fill(); ctx.restore();
+    ctx.globalAlpha = 1; }
+  ctx.restore();
+  if (sv > 0) { // the trash became a heart folder
+    const k = outBack((now - savedT) / .6), beat = 1 + Math.sin(now * 7) * .04;
+    ctx.save(); ctx.translate(x, y - 30); ctx.scale(k * beat, k * beat);
+    ctx.shadowColor = H(55, 90, .6); ctx.shadowBlur = 30; heartPath(0, 6, 78); ctx.fillStyle = H(60, 90); ctx.fill(); ctx.shadowColor = "transparent";
+    ctx.fillStyle = "#fff"; ctx.font = F.ui(900, 17); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("forever/", 0, -6);
+    ctx.restore();
+  }
+}
+function drawBubble() {
+  const x = L.trash.x, y = L.trash.y;
+  if (now - nopeT < 1.3) { // speech bubble
+    const k = outBack((now - nopeT) / .3), txt = CONFIG.lines.nope[(tries - 1) % CONFIG.lines.nope.length];
+    ctx.save(); ctx.translate(L.cx - 92, L.trash.y - 118); ctx.scale(k, k); ctx.font = F.ui(900, 26);
+    const w = ctx.measureText(txt).width + 28; rr(-w / 2, -26, w, 52, 18); ctx.fillStyle = INK; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(20, 24); ctx.lineTo(44, 44); ctx.lineTo(40, 24); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(txt, 0, 1); ctx.restore();
+  }
+}
+function drawDialog() {
+  if (phase !== "dialog") return; const k = outBack((now - dlgT) / .35);
+  ctx.save(); ctx.fillStyle = `rgba(58,35,48,${.35 * sm((now - dlgT) / .3)})`; ctx.fillRect(0, 0, CW, CH);
+  const d = L.dlg; ctx.translate(d.x, d.y); ctx.scale(k, k); ctx.translate(-d.x, -d.y);
+  rr(d.x - 160, d.y - 70, 320, 150, 20); ctx.fillStyle = "#fff"; ctx.shadowColor = "rgba(0,0,0,.25)"; ctx.shadowBlur = 30; ctx.fill(); ctx.shadowColor = "transparent";
+  ctx.fillStyle = INK; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.font = F.ui(900, 23); ctx.fillText(nm(CONFIG.lines.ask), d.x, d.y - 38);
+  ctx.font = F.mono(500, 12); ctx.fillStyle = "#8a7480"; ctx.fillText(CONFIG.lines.sub, d.x, d.y - 12);
+  // keep button (grows with every dodge)
+  const kb = L.btnKeep, ks = 1 + dodge * .07 + Math.sin(now * 6) * .02 * dodge;
+  ctx.save(); ctx.translate(kb.x, kb.y); ctx.scale(ks, ks); rr(-kb.w / 2, -kb.h / 2, kb.w, kb.h, 13); ctx.fillStyle = H(58, 90); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.font = F.ui(900, 17); ctx.fillText(CONFIG.lines.keep, 0, 1); ctx.restore();
+  ctx.restore();
+  // delete button (runs away, shrinks); drawn outside the dialog scale so it can leave the box
+  const u = sm((now - dodgeT) / .28); delPos = { x: lerp(delFrom.x, delTo.x, u), y: lerp(delFrom.y, delTo.y, u) };
+  const ds = (1 - dodge * .22) * k, db = L.btnDel;
+  ctx.save(); ctx.translate(delPos.x, delPos.y); ctx.scale(ds, ds); ctx.rotate(Math.sin((now - dodgeT) * 30) * .15 * (1 - u));
+  rr(-db.w / 2, -db.h / 2, db.w, db.h, 13); ctx.fillStyle = "#e4e0e6"; ctx.fill(); ctx.fillStyle = "#6b6370"; ctx.font = F.ui(900, 17); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(CONFIG.lines.del, 0, 1);
+  if (dodge > 0) { ctx.fillStyle = INK; ctx.font = F.ui(900, 12); ctx.fillText(["", "eep", "no!!", "bye"][dodge], 0, -30); }
+  ctx.restore();
+}
+function drawSaved() {
+  if (phase !== "saved") return; const k = sm((now - savedT - .4) / .5);
+  ctx.save(); ctx.globalAlpha = k; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillStyle = INK; ctx.font = F.ui(900, 30); ctx.fillText("✓ " + CONFIG.lines.saved, L.cx, L.dlg.y - 92 + (1 - k) * 12);
+  const bw = 290, bx = L.cx - bw / 2, by = L.dlg.y - 58, fill = sm((now - savedT - .6) / 1.1);
+  rr(bx, by, bw, 22, 11); ctx.fillStyle = "rgba(58,35,48,.12)"; ctx.fill();
+  rr(bx, by, Math.max(22, bw * fill), 22, 11); ctx.fillStyle = H(58, 90); ctx.fill();
+  ctx.fillStyle = INK; ctx.font = F.mono(700, 12.5); ctx.fillText(nm(CONFIG.lines.bar), L.cx, by + 40);
+  ctx.restore();
+}
+function drawParts(dt) {
+  for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; p.life += dt; if (p.life > p.max) { parts.splice(i, 1); continue; }
+    p.vy += 380 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    ctx.globalAlpha = 1 - p.life / p.max; heartPath(p.x, p.y, p.s); ctx.fillStyle = H(60, 90, 1, p.dh); ctx.fill(); ctx.globalAlpha = 1; }
+}
+
+// ---------- ?auto=1: a scripted cursor ----------
+const cur = { on: false, x: 0, y: 0, down: -9, seg: null };
+const AUTO = [
+  [0, "grab", () => ({ x: L.home.x + 10, y: L.home.y + 20 })],
+  [0, "drag", .75, () => ({ x: L.trash.x + 8, y: L.trash.y - 40 })],
+  [.8, "drop"],
+  [1.6, "move", .35, () => ({ x: L.home.x + 10, y: L.home.y + 20 })],
+  [2.0, "grab"],
+  [2.0, "drag", .7, () => ({ x: L.trash.x - 6, y: L.trash.y - 40 })],
+  [2.75, "drop"],
+  [3.2, "move", .45, () => ({ x: delPos.x, y: delPos.y })],
+  [3.62, "del"],
+  [3.75, "move", .35, () => ({ x: delTo.x, y: delTo.y })],
+  [4.08, "del"],
+  [4.2, "move", .35, () => ({ x: delTo.x, y: delTo.y })],
+  [4.55, "del"],
+  [4.75, "move", .5, () => ({ x: L.btnKeep.x, y: L.btnKeep.y })],
+  [5.4, "keep"],
+  [5.6, "move", .8, () => ({ x: CW * .86, y: CH * .6 })],
+];
+let autoI = 0, sceneT0 = 0;
+function runAuto() {
+  const t = now - sceneT0;
+  while (autoI < AUTO.length && t >= AUTO[autoI][0]) {
+    const a = AUTO[autoI++], kind = a[1];
+    if (kind === "move" || kind === "drag") { cur.seg = { t0: now, len: a[2], from: { x: cur.x, y: cur.y }, to: a[3](), drag: kind === "drag" }; cur.on = true; }
+    else if (kind === "grab") { if (a[2]) { const p = a[2](); cur.x = p.x; cur.y = p.y; cur.on = true; } cur.down = now; card.held = true; card.vx = card.vy = 0; card.rot = 0; grabOff = { x: card.x - cur.x, y: card.y - cur.y }; }
+    else if (kind === "drop") drop();
+    else if (kind === "del") { cur.down = now; tryDelete(); }
+    else if (kind === "keep") { cur.down = now; keep(); }
+  }
+  if (cur.seg) { const u = clamp((now - cur.seg.t0) / cur.seg.len, 0, 1), e = sm(u);
+    cur.x = lerp(cur.seg.from.x, cur.seg.to.x, e); cur.y = lerp(cur.seg.from.y, cur.seg.to.y, e) - (cur.seg.drag ? 0 : Math.sin(u * Math.PI) * 12); }
+  if (t > 9.4) { reset(); autoI = 0; sceneT0 = now; cur.seg = null; }
+}
+function drawCursor() {
+  if (!cur.on) return; const k = now - cur.down, s = 1.4 * (card.held || k < .12 ? .86 : 1);
+  if (k < .4) { ctx.strokeStyle = `rgba(58,35,48,${.7 * (1 - k / .4)})`; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(cur.x, cur.y, 6 + k * 60, 0, 7); ctx.stroke(); }
+  ctx.save(); ctx.translate(cur.x, cur.y); ctx.scale(s, s);
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 17); ctx.lineTo(4.2, 13.2); ctx.lineTo(7, 19.6); ctx.lineTo(9.8, 18.4); ctx.lineTo(7.1, 12.2); ctx.lineTo(12.4, 12.2); ctx.closePath();
+  ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1.5;
+  ctx.fillStyle = "#fff"; ctx.fill(); ctx.shadowColor = "transparent"; ctx.strokeStyle = "#111"; ctx.lineWidth = 1.1; ctx.lineJoin = "round"; ctx.stroke(); ctx.restore();
+}
+
+// ---------- input: drag the photo to the trash, then try the buttons ----------
+let grabOff = { x: 0, y: 0 };
+const inBtn = (u, b, p) => Math.abs(u.x - p.x) < b.w / 2 && Math.abs(u.y - p.y) < b.h / 2 + 4;
+addEventListener("pointerdown", e => { audio(); if (CONFIG.auto) return; const u = toU(e.clientX, e.clientY);
+  if (phase === "dialog") { if (inBtn(u, L.btnKeep, L.btnKeep)) keep(); else if (Math.hypot(u.x - delPos.x, u.y - delPos.y) < 90) tryDelete(); return; }
+  if (phase === "saved") { reset(); return; }
+  if (Math.abs(u.x - card.x) < 80 && Math.abs(u.y - card.y) < 90) { card.held = true; card.vx = card.vy = 0; card.rot = 0; grabOff = { x: card.x - u.x, y: card.y - u.y }; cur.x = u.x; cur.y = u.y; } });
+addEventListener("pointermove", e => { if (CONFIG.auto) return; const u = toU(e.clientX, e.clientY); cur.x = u.x; cur.y = u.y;
+  if (phase === "dialog" && dodge < 3 && Math.hypot(u.x - delPos.x, u.y - delPos.y) < 50 && now - dodgeT > .3) tryDelete(); });
+addEventListener("pointerup", () => { if (CONFIG.auto) return; if (card.held) drop(); });
+
+// ---------- one loop for everything ----------
+function frame() {
+  now = (performance.now() - T0) / 1000; const dt = Math.min(.05, Math.max(0, now - last));
+  if (CONFIG.auto) runAuto();
+  if (card.held) { card.x = cur.x + grabOff.x; card.y = cur.y + grabOff.y; card.rot = (card.x - L.home.x) * .0015; }
+  else if (phase === "bounce") {
+    card.vy += 1500 * dt; card.x += card.vx * dt; card.y += card.vy * dt; card.rot += dt * 9;
+    if (card.vy > 0 && card.y > L.home.y && now - lidT > .3) { card.y = L.home.y; card.vy *= -.35; card.vx = (L.home.x - card.x) * 3; card.rot = 0; if (Math.abs(card.vy) < 60) { card.vy = 0; phase = "idle"; } }
+  } else if (phase === "saved") {
+    const u = sm((now - savedT) / .7); card.x = lerp(card.x, L.trash.x, u * .25); card.y = lerp(card.y, L.trash.y - 40, u * .25); card.s = Math.max(0, 1 - u * 1.1); card.rot += dt * 6;
+  } else { card.x += (L.home.x - card.x) * Math.min(1, dt * 10); card.y += (L.home.y - card.y) * Math.min(1, dt * 10); card.rot *= .85; }
+  ctx.setTransform(DPR * S, 0, 0, DPR * S, 0, 0);
+  bg(); drawTrash(); if (card.s > .02) drawCard(); drawBubble(); drawDialog(); drawSaved(); drawParts(dt); drawCursor();
+  last = now;
+  requestAnimationFrame(frame);
+}
+resize(); reset();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

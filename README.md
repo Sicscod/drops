@@ -62,6 +62,7 @@ Saw a drop in a video? Its number is the folder.
 | 53 | [🧛 Light Mode](53-light-mode) | A tiny vampire developer codes at 3:00 AM. Flip the theme toggle and the editor flashbangs: he screams, sizzles and shrinks. Flip it back and he sips: "much better." Try again and he padlocks the toggle. |
 | 54 | [☀️ Love Forecast](54-love-forecast) | A weather app where swiping to them turns −12° snow into 36.6° sunshine and falling hearts. |
 | 55 | [📦 npm install](55-npm-install) | A node_modules box that eats packages until it's heavier than the sun, then deflates like a balloon on rm -rf. |
+| 56 | [🗑️ Can't Delete You](56-cant-delete-you) | The trash won't take her photo and the Delete button runs away. Saved to forever/. |
 
 ## How to use a drop
 1. Open its folder → download `index.html`
