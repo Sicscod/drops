@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Center the Div</title>
+<meta name="description" content="A little div that refuses to be centered. margin: auto, vertical-align, top: 50%... and then one line of CSS fixes everything. Free code by @sicscod.drops">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@500;700&display=block">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+body{background:#14161f}
+canvas{position:fixed;left:0;top:0;width:100%;height:calc(100% - 30px);display:block}
+.credit{position:fixed;left:0;right:0;bottom:0;height:30px;display:flex;align-items:center;justify-content:center;font:500 11.5px "JetBrains Mono",ui-monospace,monospace;color:rgba(255,255,255,.6);background:#0d0e14}
+.credit a{color:#fff;text-decoration:none}
+.pre{position:fixed;left:-999px;top:0;visibility:hidden}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="credit">free code by&nbsp;<a href="https://www.instagram.com/sicscod.drops/" target="_blank" rel="noopener">@sicscod.drops</a></div>
+<span class="pre" style="font:700 20px 'Space Grotesk'">a</span><span class="pre" style="font:500 20px 'Space Grotesk'">a</span><span class="pre" style="font:500 20px 'JetBrains Mono'">a</span><span class="pre" style="font:700 20px 'JetBrains Mono'">a</span>
+<script>
+// ===== Center the Div · free code by @sicscod.drops =====
+// Try: yoursite/?hue=320&hours=4   (?auto=1 plays it by itself)
+const P = new URLSearchParams(location.search);
+const num = (k, d) => { const v = parseFloat(P.get(k)); return isFinite(v) ? v : d; };
+const CONFIG = {
+  hue: ((num("hue", 320) % 360) + 360) % 360,   // colour of the div: 320 pink, 200 blue, 140 green
+  hours: Math.max(1, Math.min(99, Math.round(num("hours", 4)))), // "only took N hours"
+  auto: P.get("auto") === "1",                  // a cursor plays the whole thing
+  sound: true,
+  // every fix you try, in order. move: where the div goes
+  //   "h" = centred left-right only, "none" = nothing happens, "corner" = its corner is centred, "center" = finally
+  fixes: [
+    { css: ["margin: auto;"], move: "h", msg: "horizontally. only." },
+    { css: ["vertical-align: middle;"], move: "none", msg: "it did nothing 💀" },
+    { css: ["position: absolute;", "top: 50%; left: 50%;"], move: "corner", msg: "so close (its corner is)" },
+    { css: ["display: grid;", "place-items: center;"], move: "center", msg: "CENTERED ✓" },
+  ],
+  lines: { button: "try another fix", again: "start over", label: "<div>", took: "only took {h} hours" },
+};
+
+// ---------- setup ----------
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+const T0 = performance.now();
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, k) => a + (b - a) * k;
+const sm = x => (x = clamp(x, 0, 1), x * x * (3 - 2 * x));
+const back = x => { x = clamp(x, 0, 1); const c = 1.9; return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2; };
+const HU = (l, s = 80, a = 1, dh = 0) => `hsla(${CONFIG.hue + dh},${s}%,${l}%,${a})`;
+const F = { ui: (w, s) => `${w} ${s}px "Space Grotesk", system-ui, sans-serif`, mono: (w, s) => `${w} ${s}px "JetBrains Mono", ui-monospace, monospace` };
+const PCOL = ["#ff6b9d", "#ffd166", "#06d6a0", "#4cc9f0", "#b388ff", "#ff9f1c"];
+
+let W = 0, Hh = 0, DPR = 1, S = 1, CW = 360, CH = 380, L = {};
+function resize() {
+  DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; Hh = Math.max(300, innerHeight - 30);
+  cv.width = Math.round(W * DPR); cv.height = Math.round(Hh * DPR);
+  S = Math.min(W / 360, Hh / 380, 2.4); CW = W / S; CH = Hh / S;
+  const top = 82, bot = CH - 62;
+  L = { cx: CW / 2, ed: { x: 10, y: 8, w: CW - 20, h: 66 },
+        st: { x: 14, y: top, w: CW - 28, h: bot - top },
+        btn: { x: CW / 2 - 140, y: CH - 52, w: 280, h: 42 }, D: Math.min(118, (bot - top) * .42) };
+  L.mid = { x: L.st.x + L.st.w / 2, y: L.st.y + L.st.h / 2 };
+}
+addEventListener("resize", resize);
+const toU = (x, y) => ({ x: x / S, y: y / S });
+
+// ---------- sound (tiny WebAudio blips) ----------
+let AC = null;
+function audio() { if (!CONFIG.sound) return; try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === "suspended") AC.resume(); } catch (e) { AC = null; } }
+function tone(type, f0, f1, dur, vol) {
+  if (!AC) return; const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur + .02);
+}
+const sfx = { click: () => tone("square", 1500, 700, .04, .04), whoosh: () => tone("sine", 300, 700, .2, .05),
+  nope: () => tone("square", 160, 120, .22, .05), win: () => { tone("sine", 660, 1320, .35, .07); tone("triangle", 990, 1980, .4, .04); } };
+
+// ---------- state ----------
+// step = how many fixes are applied (0 = div sits in the top-left corner)
+let now = 0, last = 0, step = 0, stepT = -9, btnT = -9, parts = [];
+const div = { x: 0, y: 0, from: { x: 0, y: 0 }, sq: 0 };
+function spot(m) { // top-left corner of the div for a given move
+  const st = L.st, D = L.D, pad = 12;
+  if (m === "start") return { x: st.x + pad, y: st.y + pad };
+  if (m === "h") return { x: L.mid.x - D / 2, y: st.y + pad };
+  if (m === "corner") return { x: L.mid.x, y: L.mid.y };
+  if (m === "center") return { x: L.mid.x - D / 2, y: L.mid.y - D / 2 };
+  return { x: div.x, y: div.y };
+}
+const curMove = () => step === 0 ? "start" : CONFIG.fixes[step - 1].move;
+const done = () => step === CONFIG.fixes.length;
+function press() {
+  audio(); sfx.click(); btnT = now;
+  if (done()) { step = 0; stepT = now; div.from = { x: div.x, y: div.y }; parts = []; return; }
+  step++; stepT = now; div.from = { x: div.x, y: div.y };
+  const m = curMove();
+  if (m === "none") sfx.nope(); else sfx.whoosh();
+}
+function burst(x, y, n) {
+  for (let i = 0; i < n; i++) { const a = Math.random() * 7, v = 90 + Math.random() * 200;
+    parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 90, life: 0, max: .9 + Math.random() * .7, col: PCOL[i % PCOL.length], w: 6 + Math.random() * 7, r: Math.random() * 7, vr: (Math.random() - .5) * 12 }); }
+}
+
+// ---------- drawing ----------
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+function drawEditor() {
+  const e = L.ed; rr(e.x, e.y, e.w, e.h, 11); ctx.fillStyle = "#0d0e14"; ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,.07)"; ctx.lineWidth = 1; ctx.stroke();
+  ctx.textBaseline = "middle"; ctx.textAlign = "left";
+  const css = step === 0 ? ["/* nothing yet */"] : CONFIG.fixes[step - 1].css;
+  const k = sm((now - stepT) / .25);
+  ctx.font = F.mono(700, 13); ctx.fillStyle = "#ff79c6"; ctx.fillText(".div", e.x + 14, e.y + 15);
+  ctx.fillStyle = "#f8f8f2"; ctx.fillText(" {", e.x + 14 + ctx.measureText(".div").width, e.y + 15);
+  ctx.font = F.mono(700, css.length > 1 ? 14 : 16);
+  css.forEach((c, i) => {
+    const y = e.y + (css.length > 1 ? 32 + i * 16 : 39), x = e.x + 32;
+    ctx.globalAlpha = k; const ci = c.indexOf(":");
+    if (ci < 0) { ctx.fillStyle = "#6272a4"; ctx.fillText(c, x, y); }
+    else { const pr = c.slice(0, ci + 1), v = c.slice(ci + 1);
+      ctx.fillStyle = "#8be9fd"; ctx.fillText(pr, x, y); ctx.fillStyle = "#ffb86c"; ctx.fillText(v, x + ctx.measureText(pr).width, y); }
+    ctx.globalAlpha = 1;
+  });
+  ctx.font = F.mono(700, 13); ctx.fillStyle = "#f8f8f2"; ctx.fillText("}", e.x + 14, e.y + 58);
+  ctx.textAlign = "right"; ctx.font = F.mono(500, 11); ctx.fillStyle = "#8a8fa8";
+  ctx.fillText("attempt " + step + "/" + CONFIG.fixes.length, e.x + e.w - 12, e.y + 15);
+}
+function drawStage(win) {
+  const st = L.st;
+  rr(st.x, st.y, st.w, st.h, 14); ctx.fillStyle = win > 0 ? `rgba(6,214,160,${.06 * win})` : "rgba(255,255,255,.02)"; ctx.fill();
+  ctx.setLineDash([7, 6]); ctx.lineWidth = 1.6; ctx.strokeStyle = win > 0 ? `rgba(6,214,160,${.35 + .4 * win})` : "rgba(255,255,255,.18)"; ctx.stroke();
+  // target crosshair
+  ctx.strokeStyle = win > 0 ? "rgba(6,214,160,.7)" : "rgba(255,107,107,.45)"; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(L.mid.x, st.y + 8); ctx.lineTo(L.mid.x, st.y + st.h - 8); ctx.moveTo(st.x + 8, L.mid.y); ctx.lineTo(st.x + st.w - 8, L.mid.y); ctx.stroke();
+  ctx.setLineDash([]);
+  const D = L.D; rr(L.mid.x - D / 2, L.mid.y - D / 2, D, D, 18);
+  ctx.setLineDash([4, 5]); ctx.strokeStyle = win > 0 ? "rgba(6,214,160,.8)" : "rgba(255,255,255,.22)"; ctx.stroke(); ctx.setLineDash([]);
+  ctx.font = F.mono(500, 10); ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  ctx.fillText(".parent", st.x + 10, st.y + st.h - 9);
+}
+function drawDiv(face) {
+  const D = L.D, sq = div.sq;
+  const cx = div.x + D / 2, by = div.y + D;
+  ctx.save(); ctx.translate(cx, by); ctx.scale(1 + sq, 1 - sq);
+  if (face === "shrug") ctx.rotate(Math.sin(now * 30) * .06);
+  ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = 16; ctx.shadowOffsetY = 6;
+  rr(-D / 2, -D, D, D, 18); const g = ctx.createLinearGradient(0, -D, 0, 0); g.addColorStop(0, HU(68)); g.addColorStop(1, HU(52)); ctx.fillStyle = g; ctx.fill();
+  ctx.shadowColor = "transparent";
+  ctx.lineWidth = 2.5; ctx.strokeStyle = HU(82, 90); ctx.stroke();
+  // face
+  const ey = -D * .6, ex = D * .19, er = D * .11;
+  const look = face === "win" ? { x: 0, y: -1 } : { x: Math.sin(now * 2.1) * .5, y: .3 };
+  for (const s of [-1, 1]) {
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(s * ex, ey, er, 0, 7); ctx.fill();
+    if (face === "win") { ctx.strokeStyle = "#1b1b2a"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(s * ex, ey + 2, er * .55, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); }
+    else { ctx.fillStyle = "#1b1b2a"; ctx.beginPath(); ctx.arc(s * ex + look.x * er * .4, ey + look.y * er * .4, er * .5, 0, 7); ctx.fill(); }
+  }
+  ctx.strokeStyle = "#1b1b2a"; ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.beginPath();
+  const my = -D * .36;
+  if (face === "win") { ctx.arc(0, my - 4, D * .14, .15, Math.PI - .15); }
+  else if (face === "shrug" || face === "meh") { ctx.moveTo(-D * .1, my); ctx.lineTo(D * .1, my + (face === "shrug" ? 3 : 0)); }
+  else { ctx.arc(0, my - 2, D * .08, .3, Math.PI - .3); }
+  ctx.stroke();
+  if (face === "win") { ctx.fillStyle = "rgba(255,120,160,.55)"; for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * D * .32, -D * .43, 8, 5, 0, 0, 7); ctx.fill(); } }
+  ctx.font = F.mono(700, 15); ctx.fillStyle = "rgba(27,27,42,.75)"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(CONFIG.lines.label, 0, -D * .15);
+  ctx.restore();
+}
+function drawMsg() {
+  if (step === 0) return;
+  const f = CONFIG.fixes[step - 1], k = now - stepT, a = sm((k - .35) / .2);
+  if (a <= 0) return;
+  const win = f.move === "center";
+  const y = win ? L.st.y + 34 : f.move === "corner" ? L.st.y + 30 : L.st.y + L.st.h - 34;
+  ctx.save(); ctx.translate(L.cx, y); const sc = win ? back((k - .35) / .45) : lerp(.8, 1, a); ctx.scale(sc, sc); ctx.globalAlpha = a;
+  ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+  ctx.font = F.ui(700, win ? 40 : 25); ctx.lineWidth = 9; ctx.strokeStyle = "#14161f"; ctx.strokeText(f.msg, 0, 0);
+  ctx.fillStyle = win ? "#06d6a0" : f.move === "none" ? "#ff6b6b" : "#ffd166"; ctx.fillText(f.msg, 0, 0);
+  if (win) { ctx.font = F.ui(700, 16); ctx.lineWidth = 6; const t = CONFIG.lines.took.replace("{h}", CONFIG.hours);
+    ctx.strokeText(t, 0, 30); ctx.fillStyle = "#fff"; ctx.fillText(t, 0, 30); }
+  ctx.restore();
+}
+function drawParts(dt) {
+  parts = parts.filter(p => (p.life += dt) < p.max);
+  for (const p of parts) { p.vy += 380 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt;
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.globalAlpha = 1 - (p.life / p.max) ** 2; ctx.fillStyle = p.col; ctx.fillRect(-p.w / 2, -p.w / 4, p.w, p.w / 2); ctx.restore(); }
+}
+function drawButton() {
+  const b = L.btn, again = done(), pr = now - btnT < .15 ? .95 : 1;
+  ctx.save(); ctx.translate(b.x + b.w / 2, b.y + b.h / 2); ctx.scale(pr, pr);
+  rr(-b.w / 2, -b.h / 2 + 3, b.w, b.h, 13); ctx.fillStyle = again ? "#3a3d52" : HU(36); ctx.fill();
+  rr(-b.w / 2, -b.h / 2, b.w, b.h, 13); ctx.fillStyle = again ? "#555a75" : HU(56); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.font = F.ui(700, 17); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText((again ? "↺ " : "▶ ") + (again ? CONFIG.lines.again : CONFIG.lines.button), 0, 1);
+  ctx.restore();
+}
+
+// ---------- ?auto=1: a scripted cursor ----------
+const cur = { on: false, x: 0, y: 0, down: -9, seg: null };
+const btnC = () => ({ x: L.btn.x + L.btn.w * .64, y: L.btn.y + L.btn.h * .55 });
+const AUTO = [
+  [0, "move", .01, () => ({ x: L.btn.x + L.btn.w * .5, y: L.btn.y + L.btn.h * .5 })],
+  [0.3, "tap"],
+  [0.45, "move", .5, () => ({ x: CW * .82, y: CH * .62 })],
+  [1.85, "move", .4, btnC], [2.3, "tap"],
+  [2.45, "move", .5, () => ({ x: CW * .2, y: CH * .64 })],
+  [3.75, "move", .45, btnC], [4.25, "tap"],
+  [4.4, "move", .5, () => ({ x: CW * .2, y: CH * .5 })],
+  [5.6, "move", .45, btnC], [6.1, "tap"],
+  [6.3, "move", .6, () => ({ x: CW * .86, y: CH * .62 })],
+];
+let autoI = 0;
+function runAuto() {
+  while (autoI < AUTO.length && now >= AUTO[autoI][0]) {
+    const a = AUTO[autoI++];
+    if (a[1] === "move") { cur.seg = { t0: a[0], len: a[2], from: { x: cur.x, y: cur.y }, to: a[3]() }; cur.on = true; }
+    else { cur.down = now; press(); }
+  }
+  if (cur.seg) { const u = clamp((now - cur.seg.t0) / cur.seg.len, 0, 1), e = sm(u);
+    cur.x = lerp(cur.seg.from.x, cur.seg.to.x, e); cur.y = lerp(cur.seg.from.y, cur.seg.to.y, e) - Math.sin(u * Math.PI) * 12; }
+}
+function drawCursor() {
+  if (!cur.on) return; const k = now - cur.down, s = 1.35 * (k < .12 ? .86 : 1);
+  if (k < .4) { ctx.strokeStyle = `rgba(255,255,255,${.8 * (1 - k / .4)})`; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(cur.x, cur.y, 6 + k * 60, 0, 7); ctx.stroke(); }
+  ctx.save(); ctx.translate(cur.x, cur.y); ctx.scale(s, s);
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 17); ctx.lineTo(4.2, 13.2); ctx.lineTo(7, 19.6); ctx.lineTo(9.8, 18.4); ctx.lineTo(7.1, 12.2); ctx.lineTo(12.4, 12.2); ctx.closePath();
+  ctx.shadowColor = "rgba(0,0,0,.4)"; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1.5;
+  ctx.fillStyle = "#fff"; ctx.fill(); ctx.shadowColor = "transparent"; ctx.strokeStyle = "#111"; ctx.lineWidth = 1.1; ctx.lineJoin = "round"; ctx.stroke(); ctx.restore();
+}
+
+// ---------- input: tap the button (or press Enter) ----------
+addEventListener("pointerdown", e => { audio(); if (CONFIG.auto) return; const u = toU(e.clientX, e.clientY), b = L.btn;
+  if (u.x > b.x && u.x < b.x + b.w && u.y > b.y - 6 && u.y < b.y + b.h + 6) press(); });
+addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") press(); });
+
+// ---------- one loop for everything ----------
+let winFx = false;
+function frame() {
+  now = (performance.now() - T0) / 1000; const dt = Math.min(.05, Math.max(0, now - last));
+  if (CONFIG.auto) runAuto();
+  const m = curMove(), k = now - stepT;
+  let face = "meh";
+  if (m === "none") { // nothing moves, the div just shrugs
+    div.x = div.from.x; div.y = div.from.y; div.sq = 0; face = k < .9 ? "shrug" : "meh";
+  } else {
+    const to = spot(m), u = clamp(k / .55, 0, 1), e = back(u);
+    div.x = lerp(div.from.x, to.x, e); div.y = lerp(div.from.y, to.y, e) - Math.sin(u * Math.PI) * 26;
+    div.sq = u >= 1 ? Math.sin((k - .55) * 22) * .12 * Math.exp(-(k - .55) * 5) : -.06 * Math.sin(u * Math.PI);
+    face = m === "center" ? (u >= 1 ? "win" : "meh") : m === "start" ? "meh" : "smile";
+  }
+  if (m === "center" && k > .55 && !winFx) { winFx = true; sfx.win(); burst(L.mid.x, L.mid.y - 20, 70); }
+  if (m !== "center") winFx = false;
+  const win = m === "center" ? sm((k - .5) / .3) : 0;
+  ctx.setTransform(DPR * S, 0, 0, DPR * S, 0, 0);
+  ctx.fillStyle = "#14161f"; ctx.fillRect(0, 0, CW, CH);
+  drawStage(win); drawDiv(face); drawParts(dt); drawMsg();
+  drawEditor(); drawButton(); drawCursor();
+  last = now;
+  requestAnimationFrame(frame);
+}
+resize();
+div.x = spot("start").x; div.y = spot("start").y; div.from = { x: div.x, y: div.y };
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
