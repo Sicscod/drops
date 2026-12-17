@@ -64,6 +64,7 @@ Saw a drop in a video? Its number is the folder.
 | 55 | [📦 npm install](55-npm-install) | A node_modules box that eats packages until it's heavier than the sun, then deflates like a balloon on rm -rf. |
 | 56 | [🗑️ Can't Delete You](56-cant-delete-you) | The trash won't take her photo and the Delete button runs away. Saved to forever/. |
 | 57 | [😩 Center the Div](57-center-the-div) | margin: auto, vertical-align, top: 50%... the div refuses. Then grid wins. |
+| 58 | [🫣 Autocorrect Knows](58-autocorrect-knows) | Autocorrect won't let you say friends. You hit send anyway. |
 
 ## How to use a drop
 1. Open its folder → download `index.html`
