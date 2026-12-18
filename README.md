@@ -65,6 +65,7 @@ Saw a drop in a video? Its number is the folder.
 | 56 | [🗑️ Can't Delete You](56-cant-delete-you) | The trash won't take her photo and the Delete button runs away. Saved to forever/. |
 | 57 | [😩 Center the Div](57-center-the-div) | margin: auto, vertical-align, top: 50%... the div refuses. Then grid wins. |
 | 58 | [🫣 Autocorrect Knows](58-autocorrect-knows) | Autocorrect won't let you say friends. You hit send anyway. |
+| 59 | [🤷 Works on My Machine](59-works-on-my-machine) | Prod is on fire. Docker ships your whole laptop to production on a whale. |
 
 ## How to use a drop
 1. Open its folder → download `index.html`

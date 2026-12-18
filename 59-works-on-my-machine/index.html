@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Works on My Machine</title>
+<meta name="description" content="It works on your laptop and production is on fire. So you docker build, and a whale carries your whole laptop to prod. Free code by @sicscod.drops">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@500;700&display=block">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+body{background:#121722}
+canvas{position:fixed;left:0;top:0;width:100%;height:calc(100% - 30px);display:block}
+.credit{position:fixed;left:0;right:0;bottom:0;height:30px;display:flex;align-items:center;justify-content:center;font:500 11.5px "JetBrains Mono",ui-monospace,monospace;color:rgba(255,255,255,.6);background:#0c0f17}
+.credit a{color:#fff;text-decoration:none}
+.pre{position:fixed;left:-999px;top:0;visibility:hidden}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="credit">free code by&nbsp;<a href="https://www.instagram.com/sicscod.drops/" target="_blank" rel="noopener">@sicscod.drops</a></div>
+<span class="pre" style="font:700 20px 'Space Grotesk'">a</span><span class="pre" style="font:500 20px 'Space Grotesk'">a</span><span class="pre" style="font:500 20px 'JetBrains Mono'">a</span><span class="pre" style="font:700 20px 'JetBrains Mono'">a</span>
+<script>
+// ===== Works on My Machine · free code by @sicscod.drops =====
+// Try: yoursite/?app=my-app&error=500   (?auto=1 plays it by itself)
+const P = new URLSearchParams(location.search);
+const num = (k, d) => { const v = parseFloat(P.get(k)); return isFinite(v) ? v : d; };
+const CONFIG = {
+  app: (P.get("app") || "my-app").slice(0, 12),     // the app's name on the package
+  error: Math.round(num("error", 500)),              // the error prod throws
+  auto: P.get("auto") === "1",                       // a cursor plays the whole thing
+  sound: true,
+  lines: {
+    mine: "my machine", prod: "production",
+    works: "works ✓", fire: "{e} Internal Server Error", shrug: "but it works on my machine 🤷",
+    deploy: "deploy 🚀", docker: "docker build 🐳", again: "↺ start over",
+    fixed: "works on prod ✓", how: "(we ship your machine now)",
+  },
+};
+
+// ---------- setup ----------
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+const T0 = performance.now();
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, k) => a + (b - a) * k;
+const sm = x => (x = clamp(x, 0, 1), x * x * (3 - 2 * x));
+const back = x => { x = clamp(x, 0, 1); const c = 1.9; return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2; };
+const F = { ui: (w, s) => `${w} ${s}px "Space Grotesk", system-ui, sans-serif`, mono: (w, s) => `${w} ${s}px "JetBrains Mono", ui-monospace, monospace` };
+const PCOL = ["#ff6b6b", "#ffd166", "#06d6a0", "#4cc9f0", "#b388ff", "#ff9f1c"];
+
+let W = 0, Hh = 0, DPR = 1, S = 1, CW = 360, CH = 380, L = {};
+function resize() {
+  DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; Hh = Math.max(300, innerHeight - 30);
+  cv.width = Math.round(W * DPR); cv.height = Math.round(Hh * DPR);
+  S = Math.min(W / 360, Hh / 380, 2.4); CW = W / S; CH = Hh / S;
+  const cx = CW / 2, btnY = CH - 50, top = 8, mid = top + (btnY - top) * .47;
+  L = { cx, top, mid, btn: { x: cx - 140, y: btnY, w: 280, h: 42 },
+        lap: { x: cx - 92, y: top + 40, w: 184, h: 112 },          // laptop screen
+        srv: { x: cx - 70, y: mid + 30, w: 140, h: btnY - mid - 46 } }; // server rack
+}
+addEventListener("resize", resize);
+const toU = (x, y) => ({ x: x / S, y: y / S });
+
+// ---------- sound ----------
+let AC = null;
+function audio() { if (!CONFIG.sound) return; try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === "suspended") AC.resume(); } catch (e) { AC = null; } }
+function tone(type, f0, f1, dur, vol, at = 0) {
+  if (!AC) return; const t = AC.currentTime + at, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur + .02);
+}
+const sfx = { click: () => tone("square", 1500, 700, .04, .04), drop: () => tone("sine", 900, 200, .35, .06),
+  boom: () => tone("sawtooth", 120, 40, .6, .08), whale: () => tone("sine", 300, 150, .6, .05), win: () => { tone("sine", 660, 1320, .35, .07); tone("triangle", 990, 1980, .4, .04, .08); } };
+
+// ---------- state ----------
+// mode: "idle" -> "deploy" (package falls into prod, prod burns) -> "docker" (laptop boxed, whale carries it) -> "fixed"
+let now = 0, last = 0, mode = "idle", mT = 0, btnT = -9, flames = [], parts = [], fireAmt = 0;
+function setMode(m) { mode = m; mT = now; }
+function press() {
+  audio(); sfx.click(); btnT = now;
+  if (mode === "idle") { setMode("deploy"); sfx.drop(); }
+  else if (mode === "deploy" && now - mT > .9) { setMode("docker"); sfx.whale(); }
+  else if (mode === "fixed") { setMode("idle"); parts = []; }
+}
+function burst(x, y, n) { for (let i = 0; i < n; i++) { const a = Math.random() * 7, v = 90 + Math.random() * 220;
+  parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 100, life: 0, max: 1 + Math.random() * .7, col: PCOL[i % PCOL.length], w: 6 + Math.random() * 7, r: Math.random() * 7, vr: (Math.random() - .5) * 12 }); } }
+
+// ---------- drawing helpers ----------
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+function label(txt, x, y, size, col, stroke = 8) {
+  ctx.font = F.ui(700, size); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+  ctx.lineWidth = stroke; ctx.strokeStyle = "#121722"; ctx.strokeText(txt, x, y); ctx.fillStyle = col; ctx.fillText(txt, x, y);
+}
+function drawBg() {
+  ctx.fillStyle = "#121722"; ctx.fillRect(0, 0, CW, CH);
+  // two zones
+  rr(8, L.top, CW - 16, L.mid - L.top - 6, 16); ctx.fillStyle = "rgba(76,201,240,.05)"; ctx.fill();
+  const burn = fireAmt;
+  rr(8, L.mid + 4, CW - 16, L.btn.y - L.mid - 14, 16);
+  ctx.fillStyle = mode === "fixed" ? `rgba(6,214,160,${.08 * sm((now - mT) / .4)})` : `rgba(255,90,60,${.03 + .1 * burn})`; ctx.fill();
+  ctx.font = F.mono(700, 12); ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillStyle = "rgba(255,255,255,.45)";
+  ctx.fillText("~ " + CONFIG.lines.mine, 20, L.top + 14); ctx.fillText("☁ " + CONFIG.lines.prod, 20, L.mid + 18);
+}
+function drawLaptop(x, y, sc, a) {
+  const l = L.lap; ctx.save(); ctx.globalAlpha = a; ctx.translate(x, y); ctx.scale(sc, sc);
+  // screen
+  rr(-l.w / 2, -l.h, l.w, l.h, 9); ctx.fillStyle = "#2b3245"; ctx.fill();
+  rr(-l.w / 2 + 6, -l.h + 6, l.w - 12, l.h - 12, 5); ctx.fillStyle = "#1a1e2b"; ctx.fill();
+  const cols = ["#ff79c6", "#8be9fd", "#50fa7b", "#ffb86c", "#bd93f9"];
+  for (let i = 0; i < 6; i++) { ctx.fillStyle = cols[i % 5]; ctx.globalAlpha = a * .8; ctx.fillRect(-l.w / 2 + 14 + (i % 3) * 6, -l.h + 14 + i * 11, 30 + ((i * 37) % 50), 5); }
+  ctx.globalAlpha = a;
+  // big check
+  ctx.fillStyle = "#06d6a0"; ctx.beginPath(); ctx.arc(l.w / 2 - 34, -l.h / 2 - 2, 20, 0, 7); ctx.fill();
+  ctx.strokeStyle = "#fff"; ctx.lineWidth = 5; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.beginPath();
+  ctx.moveTo(l.w / 2 - 44, -l.h / 2 - 2); ctx.lineTo(l.w / 2 - 37, -l.h / 2 + 6); ctx.lineTo(l.w / 2 - 23, -l.h / 2 - 10); ctx.stroke();
+  // base
+  ctx.beginPath(); ctx.moveTo(-l.w / 2 - 14, 0); ctx.lineTo(l.w / 2 + 14, 0); ctx.lineTo(l.w / 2 + 6, 9); ctx.lineTo(-l.w / 2 - 6, 9); ctx.closePath(); ctx.fillStyle = "#3a4259"; ctx.fill();
+  ctx.restore();
+}
+function drawServer(fixed) {
+  const s = L.srv, n = 3, gap = 8, h = (s.h - gap * (n - 1)) / n, shake = fireAmt * 2.5 * (mode === "fixed" ? 0 : 1);
+  for (let i = 0; i < n; i++) {
+    const y = s.y + i * (h + gap), dx = (Math.random() - .5) * shake;
+    rr(s.x + dx, y, s.w, h, 8); ctx.fillStyle = "#2b3245"; ctx.fill();
+    for (let j = 0; j < 4; j++) { ctx.fillStyle = "#1a1e2b"; ctx.fillRect(s.x + dx + 12 + j * 16, y + h / 2 - 4, 10, 8); }
+    for (let j = 0; j < 3; j++) { const on = Math.sin(now * (9 + j * 3) + i) > 0;
+      ctx.fillStyle = fixed ? (on ? "#06d6a0" : "#0a5a45") : fireAmt > .2 ? (on ? "#ff5a3c" : "#5a1d14") : (on ? "#06d6a0" : "#0a5a45");
+      ctx.beginPath(); ctx.arc(s.x + dx + s.w - 16 - j * 13, y + h / 2, 4, 0, 7); ctx.fill(); }
+  }
+}
+function drawFire(dt) {
+  const s = L.srv;
+  if (fireAmt > .02) for (let i = 0; i < 3 * fireAmt; i++) flames.push({ x: s.x + 10 + Math.random() * (s.w - 20), y: s.y + 10 + Math.random() * s.h * .6, vx: (Math.random() - .5) * 30, vy: -60 - Math.random() * 90, life: 0, max: .5 + Math.random() * .5, r: 9 + Math.random() * 14 * fireAmt });
+  flames = flames.filter(f => (f.life += dt) < f.max);
+  ctx.globalCompositeOperation = "lighter";
+  for (const f of flames) { f.x += f.vx * dt; f.y += f.vy * dt; const k = f.life / f.max;
+    ctx.fillStyle = `hsla(${40 - k * 35},100%,${60 - k * 20}%,${.5 * (1 - k)})`; ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (1 - k * .5), 0, 7); ctx.fill(); }
+  ctx.globalCompositeOperation = "source-over";
+}
+function drawPackage(x, y, rot) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  rr(-26, -20, 52, 40, 6); ctx.fillStyle = "#d9a066"; ctx.fill(); ctx.fillStyle = "#b98048"; ctx.fillRect(-4, -20, 8, 40);
+  ctx.font = F.mono(700, 9); ctx.fillStyle = "#3b2414"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(CONFIG.app, 0, 10);
+  ctx.restore();
+}
+function drawContainer(x, y, a) {
+  ctx.save(); ctx.translate(x, y); ctx.globalAlpha = a;
+  rr(-96, -66, 192, 76, 8); ctx.fillStyle = "#2f7de1"; ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,.25)"; ctx.lineWidth = 2; for (let i = -80; i <= 80; i += 16) { ctx.beginPath(); ctx.moveTo(i, -60); ctx.lineTo(i, 4); ctx.stroke(); }
+  ctx.font = F.mono(700, 13); ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("your-machine:latest", 0, -28);
+  ctx.restore();
+}
+function drawWhale(x, y, t) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(t * 5) * .05);
+  ctx.fillStyle = "#4cc9f0"; ctx.beginPath(); ctx.ellipse(0, 0, 100, 34, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(90, -4); ctx.lineTo(128, -26 + Math.sin(t * 8) * 6); ctx.lineTo(122, 4); ctx.lineTo(132, 22 + Math.sin(t * 8) * 6); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#b6ecfb"; ctx.beginPath(); ctx.ellipse(-10, 14, 80, 16, 0, 0, Math.PI); ctx.fill();
+  ctx.fillStyle = "#121722"; ctx.beginPath(); ctx.arc(-62, -6, 5, 0, 7); ctx.fill();
+  ctx.strokeStyle = "#121722"; ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.beginPath(); ctx.arc(-58, 6, 10, .3, 1.6); ctx.stroke();
+  ctx.restore();
+}
+function drawParts(dt) {
+  parts = parts.filter(p => (p.life += dt) < p.max);
+  for (const p of parts) { p.vy += 380 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt;
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.globalAlpha = 1 - (p.life / p.max) ** 2; ctx.fillStyle = p.col; ctx.fillRect(-p.w / 2, -p.w / 4, p.w, p.w / 2); ctx.restore(); }
+}
+function drawButton() {
+  const b = L.btn, pr = now - btnT < .15 ? .95 : 1;
+  const txt = mode === "idle" ? CONFIG.lines.deploy : mode === "fixed" ? CONFIG.lines.again : CONFIG.lines.docker;
+  const col = mode === "idle" ? ["#e5484d", "#8c2a35"] : mode === "fixed" ? ["#555a75", "#3a3d52"] : ["#2f7de1", "#1d4f91"];
+  ctx.save(); ctx.translate(b.x + b.w / 2, b.y + b.h / 2); ctx.scale(pr, pr);
+  rr(-b.w / 2, -b.h / 2 + 3, b.w, b.h, 13); ctx.fillStyle = col[1]; ctx.fill();
+  rr(-b.w / 2, -b.h / 2, b.w, b.h, 13); ctx.fillStyle = col[0]; ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.font = F.ui(700, 18); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(txt, 0, 1);
+  ctx.restore();
+}
+
+// ---------- ?auto=1: a scripted cursor ----------
+const cur = { on: false, x: 0, y: 0, down: -9, seg: null };
+const btnC = () => ({ x: L.btn.x + L.btn.w * .62, y: L.btn.y + L.btn.h * .55 });
+const AUTO = [
+  [0, "move", .01, btnC], [0.25, "tap"],
+  [0.4, "move", .6, () => ({ x: CW * .9, y: L.btn.y - 34 })],
+  [2.9, "move", .5, btnC], [3.5, "tap"],
+  [3.65, "move", .7, () => ({ x: CW * .88, y: L.mid - 30 })],
+];
+let autoI = 0;
+function runAuto() {
+  while (autoI < AUTO.length && now >= AUTO[autoI][0]) {
+    const a = AUTO[autoI++];
+    if (a[1] === "move") { cur.seg = { t0: a[0], len: a[2], from: { x: cur.x, y: cur.y }, to: a[3]() }; cur.on = true; }
+    else { cur.down = now; press(); }
+  }
+  if (cur.seg) { const u = clamp((now - cur.seg.t0) / cur.seg.len, 0, 1), e = sm(u);
+    cur.x = lerp(cur.seg.from.x, cur.seg.to.x, e); cur.y = lerp(cur.seg.from.y, cur.seg.to.y, e) - Math.sin(u * Math.PI) * 12; }
+}
+function drawCursor() {
+  if (!cur.on) return; const k = now - cur.down, s = 1.35 * (k < .12 ? .86 : 1);
+  if (k < .4) { ctx.strokeStyle = `rgba(255,255,255,${.8 * (1 - k / .4)})`; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(cur.x, cur.y, 6 + k * 60, 0, 7); ctx.stroke(); }
+  ctx.save(); ctx.translate(cur.x, cur.y); ctx.scale(s, s);
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 17); ctx.lineTo(4.2, 13.2); ctx.lineTo(7, 19.6); ctx.lineTo(9.8, 18.4); ctx.lineTo(7.1, 12.2); ctx.lineTo(12.4, 12.2); ctx.closePath();
+  ctx.shadowColor = "rgba(0,0,0,.4)"; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1.5;
+  ctx.fillStyle = "#fff"; ctx.fill(); ctx.shadowColor = "transparent"; ctx.strokeStyle = "#111"; ctx.lineWidth = 1.1; ctx.lineJoin = "round"; ctx.stroke(); ctx.restore();
+}
+
+// ---------- input ----------
+addEventListener("pointerdown", e => { audio(); if (CONFIG.auto) return; const u = toU(e.clientX, e.clientY), b = L.btn;
+  if (u.x > b.x && u.x < b.x + b.w && u.y > b.y - 6 && u.y < b.y + b.h + 6) press(); });
+addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") press(); });
+
+// ---------- one loop for everything ----------
+let boomed = false, landed = false;
+function frame() {
+  now = (performance.now() - T0) / 1000; const dt = Math.min(.05, Math.max(0, now - last));
+  if (CONFIG.auto) runAuto();
+  const k = now - mT, lapX = L.cx, lapY = L.lap.y + L.lap.h;
+  // fire level
+  if (mode === "deploy") { if (k > .55 && !boomed) { boomed = true; sfx.boom(); } fireAmt = lerp(fireAmt, k > .55 ? 1 : 0, .15); }
+  else if (mode === "docker") fireAmt = lerp(fireAmt, k > 2.1 ? 0 : 1, k > 2.1 ? .2 : .15);
+  else fireAmt = lerp(fireAmt, 0, .2);
+  if (mode === "idle") { boomed = false; landed = false; }
+  if (mode === "docker" && k > 2.1 && !landed) { landed = true; setMode("fixed"); sfx.win(); burst(L.cx, L.srv.y + 20, 70); }
+
+  ctx.setTransform(DPR * S, 0, 0, DPR * S, 0, 0);
+  drawBg();
+  drawServer(mode === "fixed");
+  drawFire(dt);
+  // the laptop: stays home until docker; then gets boxed and carried down
+  if (mode === "idle" || mode === "deploy") drawLaptop(lapX, lapY, 1, 1);
+  if (mode === "deploy") { const u = clamp(k / .55, 0, 1); if (u < 1) drawPackage(L.cx, lerp(lapY + 20, L.srv.y + 20, u * u), u * 3); }
+  let carryY = 0, contA = 0;
+  if (mode === "docker") {
+    const box = sm(k / .5); // container wraps the laptop
+    const fly = sm((k - .7) / 1.4); carryY = lerp(lapY - 20, L.srv.y + 10, fly);
+    if (box < 1) drawLaptop(lapX, lapY, 1 - box * .3, 1 - box);
+    const wx = lerp(-160, L.cx, sm(k / .7));
+    drawWhale(wx, carryY + 44, now); drawContainer(wx, carryY, box);
+  }
+  if (mode === "fixed") { const sit = back(k / .4); drawWhale(L.cx, L.srv.y + 54 + (1 - sit) * 10, now); drawContainer(L.cx, L.srv.y + 10, 1);
+    drawLaptop(lapX, lapY, 1, .25); }
+  drawParts(dt);
+  // texts
+  if (mode === "idle" || mode === "deploy") label(CONFIG.lines.works, L.cx, L.lap.y - 12, 22, "#06d6a0", 7);
+  if (mode === "deploy" && k > .55) { const s = back((k - .55) / .4);
+    const parts2 = CONFIG.lines.fire.replace("{e}", CONFIG.error).split(" "), code = parts2.shift();
+    ctx.save(); ctx.translate(L.cx, L.mid + 58); ctx.scale(s, s); label("🔥 " + code + " 🔥", 0, 0, 44, "#ff6b6b", 10); label(parts2.join(" "), 0, 34, 19, "#fff", 7); ctx.restore();
+    if (k > 1.4) label(CONFIG.lines.shrug, L.cx, L.mid - 16, 18, "#ffd166", 7); }
+  if (mode === "fixed") { const s = back(k / .45);
+    ctx.save(); ctx.translate(L.cx, L.top + 52); ctx.scale(s, s); label(CONFIG.lines.fixed, 0, 0, 38, "#06d6a0", 10); ctx.restore();
+    if (k > .35) label(CONFIG.lines.how, L.cx, L.top + 90, 17, "#fff", 7); }
+  drawButton(); drawCursor();
+  last = now;
+  requestAnimationFrame(frame);
+}
+resize();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
