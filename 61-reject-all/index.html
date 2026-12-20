@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Reject All</title>
+<meta name="description" content="Click &quot;reject all&quot; on a cookie banner and the popups multiply until a giant cookie eats them all. Free code by @sicscod.drops">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@500&display=block">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+body{background:#e9edf5}
+canvas{position:fixed;left:0;top:0;width:100%;height:calc(100% - 30px);display:block}
+.credit{position:fixed;left:0;right:0;bottom:0;height:30px;display:flex;align-items:center;justify-content:center;font:500 11.5px "JetBrains Mono",ui-monospace,monospace;color:rgba(255,255,255,.65);background:#14161f}
+.credit a{color:#fff;text-decoration:none}
+.pre{position:fixed;left:-999px;top:0;visibility:hidden}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="credit">free code by&nbsp;<a href="https://www.instagram.com/sicscod.drops/" target="_blank" rel="noopener">@sicscod.drops</a></div>
+<span class="pre" style="font:700 20px 'Space Grotesk'">a</span><span class="pre" style="font:500 20px 'Space Grotesk'">a</span>
+<script>
+// ===== Reject All · free code by @sicscod.drops =====
+// Try: yoursite/?partners=847&site=news.example   (?auto=1 plays it by itself)
+const P = new URLSearchParams(location.search);
+const num = (k, d) => { const v = parseFloat(P.get(k)); return isFinite(v) ? v : d; };
+const CONFIG = {
+  partners: Math.max(1, Math.round(num("partners", 847))),   // "our 847 partners"
+  site: (P.get("site") || "totally-normal-site.com").slice(0, 26),
+  auto: P.get("auto") === "1",                               // a cursor plays the whole thing
+  rejectsUntilCookie: 3,                                     // after this many rejects the cookie comes for them
+  sound: true,
+  popups: [ // [title, line] — a new batch spawns every time you press reject
+    ["We value your privacy 🍪", "We use cookies. Lots of them."],
+    ["Are you sure? 🥺", "The cookies will be sad."],
+    ["Legitimate interest", "{p} partners need this."],
+    ["Wait!", "Just one tiny tracker?"],
+    ["Cookies have feelings", "Think of the cookies."],
+    ["Reject = 47 more popups", "Your choice tho."],
+    ["Error 418", "I'm a cookie."],
+    ["Final offer 🍪", "Accept all + free cookie"],
+    ["Please", "We're begging."],
+    ["Manage 847 toggles", "All of them are ON."],
+  ],
+  lines: { accept: "Accept all", reject: "reject", done: "cookies accepted 🍪", sub: "(by force)", partnersLine: "{p} partners now know you" },
+};
+const fp = s => s.replace(/\{p\}/g, CONFIG.partners.toLocaleString("en-US")).replace(/847/g, CONFIG.partners.toLocaleString("en-US"));
+
+// ---------- setup ----------
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+const T0 = performance.now();
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, k) => a + (b - a) * k;
+const sm = x => (x = clamp(x, 0, 1), x * x * (3 - 2 * x));
+const back = x => { x = clamp(x, 0, 1); const c = 2; return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2; };
+const F = (w, s) => `${w} ${s}px "Space Grotesk", system-ui, sans-serif`;
+
+let W = 0, Hh = 0, DPR = 1, S = 1, CW = 360, CH = 380;
+function resize() {
+  DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; Hh = Math.max(300, innerHeight - 30);
+  cv.width = Math.round(W * DPR); cv.height = Math.round(Hh * DPR);
+  S = Math.min(W / 360, Hh / 380, 2.4); CW = W / S; CH = Hh / S;
+}
+addEventListener("resize", resize);
+const toU = (x, y) => ({ x: x / S, y: y / S });
+
+// ---------- sound ----------
+let AC = null;
+function audio() { if (!CONFIG.sound) return; try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === "suspended") AC.resume(); } catch (e) { AC = null; } }
+function tone(type, f0, f1, dur, vol, at = 0) {
+  if (!AC) return; const t = AC.currentTime + at, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur + .02);
+}
+const sfx = { click: () => tone("square", 1500, 700, .04, .04), pop: () => tone("sine", 600, 1200, .07, .04),
+  chomp: () => tone("square", 220, 90, .09, .05), win: () => { tone("sine", 660, 1320, .35, .06); tone("triangle", 990, 1980, .4, .04, .08); } };
+
+// ---------- state ----------
+let now = 0, last = 0, pops = [], rejects = 0, popI = 0, cookieT = -1, crumbs = [], btnT = -9, doneT = -1;
+const W0 = () => Math.min(300, CW - 40), H0 = 128;
+function spawn(n) {
+  for (let i = 0; i < n; i++) {
+    const p = CONFIG.popups[popI++ % CONFIG.popups.length], w = W0(), first = pops.length === 0;
+    pops.push({ t: fp(p[0]), s: fp(p[1]), w, h: H0, born: now + i * .07, eaten: -1,
+      x: first ? (CW - w) / 2 : 10 + Math.random() * (CW - w - 20), y: first ? CH * .5 - H0 / 2 : 46 + Math.random() * (CH - H0 - 70),
+      rot: first ? 0 : (Math.random() - .5) * .28 });
+  }
+}
+function reset() { pops = []; rejects = 0; popI = 0; cookieT = -1; crumbs = []; doneT = -1; spawn(1); }
+const topPop = () => { for (let i = pops.length - 1; i >= 0; i--) if (pops[i].eaten < 0) return pops[i]; return null; };
+function rejBtn(p) { return { x: p.x + 14, y: p.y + p.h - 38, w: 82, h: 26 }; }
+function accBtn(p) { return { x: p.x + p.w - 14 - 150, y: p.y + p.h - 46, w: 150, h: 34 }; }
+function reject() {
+  audio(); sfx.click(); btnT = now;
+  if (doneT >= 0) { reset(); return; }
+  if (cookieT >= 0) return;
+  rejects++; sfx.pop();
+  if (rejects >= CONFIG.rejectsUntilCookie) { spawn(6); cookieT = now + .9; } else spawn(rejects === 1 ? 3 : 5);
+}
+function acceptAll() { audio(); sfx.click(); if (doneT >= 0) { reset(); return; } if (cookieT < 0) cookieT = now; }
+
+// ---------- drawing ----------
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+function drawPage() {
+  ctx.fillStyle = "#e9edf5"; ctx.fillRect(0, 0, CW, CH);
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, CW, 34); ctx.fillStyle = "#cdd3e0"; ctx.fillRect(0, 34, CW, 1);
+  rr(10, 8, CW - 20, 18, 9); ctx.fillStyle = "#eef1f7"; ctx.fill();
+  ctx.font = F(500, 11); ctx.fillStyle = "#6b7389"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText("🔒 " + CONFIG.site, 20, 17.5);
+  // fake article
+  ctx.fillStyle = "#c9d0de"; rr(16, 46, CW - 32, 70, 8); ctx.fill();
+  for (let i = 0; i < 12; i++) { ctx.fillStyle = "#d6dbe6"; ctx.fillRect(16, 128 + i * 18, (CW - 32) * (i % 4 === 3 ? .6 : 1), 8); }
+}
+function drawPop(p) {
+  const age = now - p.born; if (age < 0) return;
+  let sc = back(age / .3), ox = 0, oy = 0, a = 1;
+  if (p.eaten >= 0) { const k = clamp((now - p.eaten) / .25, 0, 1); sc *= 1 - k; ox = (cookie.x - (p.x + p.w / 2)) * k; oy = (cookie.y - (p.y + p.h / 2)) * k; a = 1 - k; if (k >= 1) return; }
+  const isTop = p === topPop(), wob = isTop ? 0 : Math.sin(now * 3 + p.born * 9) * .015;
+  ctx.save(); ctx.globalAlpha = a; ctx.translate(p.x + p.w / 2 + ox, p.y + p.h / 2 + oy); ctx.rotate(p.rot + wob); ctx.scale(sc, sc); ctx.translate(-p.w / 2, -p.h / 2);
+  ctx.shadowColor = "rgba(20,25,45,.28)"; ctx.shadowBlur = 18; ctx.shadowOffsetY = 6;
+  rr(0, 0, p.w, p.h, 14); ctx.fillStyle = "#fff"; ctx.fill(); ctx.shadowColor = "transparent";
+  ctx.strokeStyle = "#dfe3ec"; ctx.lineWidth = 1; ctx.stroke();
+  ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  ctx.font = F(700, 19); ctx.fillStyle = "#14161f"; ctx.fillText(p.t, 14, 24);
+  ctx.font = F(500, 14); ctx.fillStyle = "#5a6177"; ctx.fillText(p.s, 14, 50);
+  const r = { x: 14, y: p.h - 38, w: 82, h: 26 }, ac = { x: p.w - 164, y: p.h - 46, w: 150, h: 34 };
+  rr(ac.x, ac.y, ac.w, ac.h, 10); ctx.fillStyle = "#2f6bff"; ctx.fill();
+  ctx.font = F(700, 16); ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.fillText(CONFIG.lines.accept, ac.x + ac.w / 2, ac.y + ac.h / 2 + 1);
+  const pr = isTop && now - btnT < .15 ? .9 : 1;
+  ctx.save(); ctx.translate(r.x + r.w / 2, r.y + r.h / 2); ctx.scale(pr, pr);
+  rr(-r.w / 2, -r.h / 2, r.w, r.h, 8); ctx.fillStyle = "#eef0f4"; ctx.fill();
+  ctx.font = F(500, 11); ctx.fillStyle = "#9aa1b2"; ctx.fillText(CONFIG.lines.reject, 0, 1); ctx.restore();
+  ctx.restore();
+}
+const cookie = { x: 0, y: 0, r: 70, mouth: 0 };
+function drawCookie(x, y, r, mouth, face) {
+  ctx.save(); ctx.translate(x, y);
+  ctx.shadowColor = "rgba(60,30,0,.35)"; ctx.shadowBlur = 20; ctx.shadowOffsetY = 8;
+  ctx.fillStyle = "#d39a52"; ctx.beginPath();
+  if (mouth > .02) { ctx.moveTo(0, 0); ctx.arc(0, 0, r, Math.PI + mouth, Math.PI - mouth + Math.PI * 2); ctx.closePath(); } else ctx.arc(0, 0, r, 0, 7);
+  ctx.fill(); ctx.shadowColor = "transparent";
+  ctx.fillStyle = "#4a2c12";
+  for (const [a, d, s] of [[.4, .55, .13], [1.3, .7, .1], [2.1, .45, .12], [4.2, .6, .11], [5.1, .35, .1], [3.6, .75, .09], [0, .15, .1]]) {
+    const cx = Math.cos(a + 1) * d * r, cy = Math.sin(a + 1) * d * r; if (mouth > .02 && cx < -r * .2 && Math.abs(cy) < r * .5 * mouth * 2) continue;
+    ctx.beginPath(); ctx.ellipse(cx, cy, s * r, s * r * .8, a, 0, 7); ctx.fill(); }
+  // eyes
+  ctx.fillStyle = "#fff"; for (const ex of [-.05, .3]) { ctx.beginPath(); ctx.arc(ex * r, -r * .42, r * .13, 0, 7); ctx.fill(); }
+  ctx.fillStyle = "#14161f"; for (const ex of [-.05, .3]) { ctx.beginPath(); ctx.arc(ex * r - (face === "eat" ? r * .05 : 0), -r * .42, r * .065, 0, 7); ctx.fill(); }
+  if (face === "smug") { ctx.strokeStyle = "#4a2c12"; ctx.lineWidth = r * .06; ctx.lineCap = "round"; ctx.beginPath(); ctx.arc(r * .1, r * .05, r * .3, .3, Math.PI - .3); ctx.stroke(); }
+  ctx.restore();
+}
+function drawCrumbs(dt) {
+  crumbs = crumbs.filter(c => (c.life += dt) < c.max);
+  for (const c of crumbs) { c.vy += 500 * dt; c.x += c.vx * dt; c.y += c.vy * dt; ctx.fillStyle = c.col; ctx.globalAlpha = 1 - c.life / c.max; ctx.fillRect(c.x, c.y, c.s, c.s); ctx.globalAlpha = 1; }
+}
+function label(t, x, y, size, col, sw = 9) {
+  ctx.font = F(700, size); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+  ctx.lineWidth = sw; ctx.strokeStyle = "#fff"; ctx.strokeText(t, x, y); ctx.fillStyle = col; ctx.fillText(t, x, y);
+}
+
+// ---------- ?auto=1: a scripted cursor ----------
+const cur = { on: false, x: 0, y: 0, down: -9, seg: null };
+const rejC = () => { const p = topPop(); const b = rejBtn(p); return { x: b.x + b.w * .55, y: b.y + b.h * .6 }; };
+const AUTO = [
+  [0, "move", .01, () => ({ x: CW * .5, y: CH * .78 })],
+  [0.0, "move", .25, rejC], [0.3, "tap"],
+  [0.45, "move", .2, () => ({ x: CW * .82, y: CH * .9 })],
+  [1.25, "move", .3, rejC], [1.65, "tap"],
+  [1.8, "move", .2, () => ({ x: CW * .2, y: CH * .9 })],
+  [2.65, "move", .3, rejC], [3.05, "tap"],
+  [3.2, "move", .4, () => ({ x: CW * .85, y: CH * .93 })],
+];
+let autoI = 0;
+function runAuto() {
+  while (autoI < AUTO.length && now >= AUTO[autoI][0]) {
+    const a = AUTO[autoI++];
+    if (a[1] === "move") { cur.seg = { t0: a[0], len: a[2], from: { x: cur.x, y: cur.y }, to: a[3]() }; cur.on = true; }
+    else { cur.down = now; reject(); }
+  }
+  if (cur.seg) { const u = clamp((now - cur.seg.t0) / cur.seg.len, 0, 1), e = sm(u);
+    cur.x = lerp(cur.seg.from.x, cur.seg.to.x, e); cur.y = lerp(cur.seg.from.y, cur.seg.to.y, e) - Math.sin(u * Math.PI) * 10; }
+}
+function drawCursor() {
+  if (!cur.on) return; const k = now - cur.down, s = 1.35 * (k < .12 ? .86 : 1);
+  if (k < .4) { ctx.strokeStyle = `rgba(20,22,31,${.6 * (1 - k / .4)})`; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(cur.x, cur.y, 6 + k * 60, 0, 7); ctx.stroke(); }
+  ctx.save(); ctx.translate(cur.x, cur.y); ctx.scale(s, s);
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 17); ctx.lineTo(4.2, 13.2); ctx.lineTo(7, 19.6); ctx.lineTo(9.8, 18.4); ctx.lineTo(7.1, 12.2); ctx.lineTo(12.4, 12.2); ctx.closePath();
+  ctx.shadowColor = "rgba(0,0,0,.4)"; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1.5;
+  ctx.fillStyle = "#fff"; ctx.fill(); ctx.shadowColor = "transparent"; ctx.strokeStyle = "#111"; ctx.lineWidth = 1.1; ctx.lineJoin = "round"; ctx.stroke(); ctx.restore();
+}
+
+// ---------- input ----------
+const inR = (u, b) => u.x > b.x - 4 && u.x < b.x + b.w + 4 && u.y > b.y - 4 && u.y < b.y + b.h + 4;
+addEventListener("pointerdown", e => { audio(); if (CONFIG.auto) return; const u = toU(e.clientX, e.clientY), p = topPop();
+  if (doneT >= 0) { reset(); return; } if (!p) return;
+  if (inR(u, rejBtn(p))) reject(); else if (inR(u, accBtn(p))) acceptAll(); });
+addEventListener("keydown", e => { if (e.key === "Escape" || e.key === " ") reject(); if (e.key === "Enter") acceptAll(); });
+
+// ---------- one loop for everything ----------
+const PATH = 2.2; // seconds the cookie needs to eat everything
+function frame() {
+  now = (performance.now() - T0) / 1000; const dt = Math.min(.05, Math.max(0, now - last));
+  if (CONFIG.auto) runAuto();
+  let face = "eat";
+  if (cookieT >= 0 && now >= cookieT) {
+    const u = clamp((now - cookieT) / PATH, 0, 1);
+    cookie.r = 92; // zig-zag across the screen
+    const rows = 3, seg = u * rows, row = Math.min(rows - 1, Math.floor(seg)), f = seg - row, dir = row % 2 ? -1 : 1;
+    cookie.x = lerp(dir > 0 ? -100 : CW + 100, dir > 0 ? CW + 100 : -100, f); cookie.y = lerp(90, CH - 110, row / (rows - 1));
+    if (u >= 1) { if (doneT < 0) { doneT = now; sfx.win(); } const k = now - doneT; cookie.x = CW / 2; cookie.y = CH * .57; cookie.r = 92 + 18 * back(k / .5); face = "smug"; cookie.mouth = 0; }
+    else {
+      cookie.mouth = .5 * Math.abs(Math.sin(now * 14));
+      for (const p of pops) if (p.eaten < 0 && now >= p.born && Math.abs(p.x + p.w / 2 - cookie.x) < p.w / 2 + 30 && Math.abs(p.y + p.h / 2 - cookie.y) < p.h / 2 + 40) {
+        p.eaten = now; sfx.chomp(); for (let i = 0; i < 10; i++) crumbs.push({ x: cookie.x, y: cookie.y, vx: (Math.random() - .5) * 260, vy: -Math.random() * 200, life: 0, max: .8, s: 3 + Math.random() * 4, col: Math.random() < .5 ? "#d39a52" : "#4a2c12" }); }
+    }
+  }
+  ctx.setTransform(DPR * S, 0, 0, DPR * S, 0, 0);
+  drawPage();
+  ctx.fillStyle = `rgba(20,22,31,${clamp(pops.filter(p => p.eaten < 0).length * .05, 0, .35)})`; ctx.fillRect(0, 35, CW, CH);
+  for (const p of pops) drawPop(p);
+  if (cookieT >= 0 && now >= cookieT) {
+    const u = clamp((now - cookieT) / PATH, 0, 1), rows = 3, row = Math.min(rows - 1, Math.floor(u * rows)), left = row % 2 === 1 && u < 1;
+    ctx.save(); if (left) { ctx.translate(cookie.x, 0); ctx.scale(-1, 1); ctx.translate(-cookie.x, 0); }
+    drawCookie(cookie.x, cookie.y, cookie.r, cookie.mouth, face); ctx.restore();
+  }
+  drawCrumbs(dt);
+  if (doneT >= 0) { const k = now - doneT, s = back(k / .45);
+    ctx.save(); ctx.translate(CW / 2, 70); ctx.scale(s, s); label(CONFIG.lines.done, 0, 0, 32, "#14161f", 10); label(CONFIG.lines.sub, 0, 32, 18, "#8a5a24", 7); ctx.restore();
+    if (k > .4) label(fp(CONFIG.lines.partnersLine), CW / 2, CH - 40, 19, "#2f6bff", 8); }
+  drawCursor();
+  last = now;
+  requestAnimationFrame(frame);
+}
+resize(); reset();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
