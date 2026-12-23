@@ -69,6 +69,7 @@ Saw a drop in a video? Its number is the folder.
 | 60 | [💗 Year Wrapped](60-year-wrapped) | Your year, wrapped: top artist is her, 100% of your year. |
 | 61 | [🍪 Reject All](61-reject-all) | Every reject spawns more popups, then a giant cookie eats them all. |
 | 62 | [🏔️ Ridge](62-ridge) | login screen: your fingerprint turns into mountains at sunrise |
+| 63 | [❤️‍🔥 heart.js](63-heart-js) | 3D heart made of letters that loses control when you type a name |
 
 ## How to use a drop
 1. Open its folder → download `index.html`
