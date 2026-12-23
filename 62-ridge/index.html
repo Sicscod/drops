@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ridge · fingerprint login</title>
+<meta name="description" content="A login screen where your fingerprint unrolls into a mountain range at sunrise. One HTML file, no libraries. Free code by @sicscod.drops">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Instrument+Sans:wght@400;500;600&display=block">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:#071521;overflow:hidden;font-family:"Instrument Sans",system-ui,sans-serif}
+#app{position:absolute;left:50%;top:50%;width:390px;height:844px;margin:-422px 0 0 -195px;overflow:hidden;background:#0b2233;color:#fff}
+#app>*{position:absolute}
+canvas{left:0;top:0;width:390px;height:844px;pointer-events:none}
+.brand{left:30px;top:74px;font:700 20px "Bricolage Grotesque";letter-spacing:-.01em;display:flex;align-items:center;gap:9px}
+.hello{left:30px;top:246px}
+.hello h1{margin:0;font:700 39px/1 "Bricolage Grotesque";letter-spacing:-.03em}
+.hello p{margin:9px 0 0;font-size:15.5px;color:#c3d6df}
+#sheet{left:0;top:330px;width:390px;height:620px;background:#fbf6ec;color:#12303b;padding:52px 28px 0}
+.field{display:flex;align-items:center;gap:13px;height:54px;border-bottom:1.5px solid #ddd5c3;margin-bottom:8px}
+.field svg{flex:none}
+.field input{flex:1;min-width:0;border:0;outline:0;background:none;font:500 16px "Instrument Sans";color:#12303b}
+.field input::placeholder{color:#93988f}
+.field:focus-within{border-color:#e8703a}
+.forgot{display:block;text-align:right;font-weight:600;font-size:13.5px;color:#c4531f;text-decoration:none;margin:13px 0 20px}
+button{width:100%;height:56px;border-radius:16px;font:600 16.5px "Instrument Sans";cursor:pointer;border:0;display:flex;align-items:center;justify-content:center;gap:10px}
+.main{background:#12303b;color:#fff;margin-bottom:12px}
+.touch{background:#fff;color:#12303b;box-shadow:inset 0 0 0 1.5px #ddd5c3}
+button:focus-visible,a:focus-visible{outline:3px solid #ffb454;outline-offset:2px}
+.new{text-align:center;font-size:14.5px;color:#6d7a78;margin-top:24px}.new a{color:#c4531f;font-weight:600;text-decoration:none}
+#dim{inset:0;background:#04101a;opacity:0;pointer-events:none}
+#end{left:0;top:0;width:390px;height:844px;pointer-events:none;text-align:center;visibility:hidden}
+#end h2{position:absolute;left:0;right:0;top:118px;margin:0;font:700 66px/1 "Bricolage Grotesque";letter-spacing:-.04em}
+#end h2 span{display:inline-block}
+#end p{position:absolute;left:0;right:0;top:194px;margin:0;font-size:17px;font-weight:500}
+#out{position:absolute;left:135px;bottom:60px;width:120px;height:44px;background:none;color:#fff;font-size:15px}
+.credit{left:0;right:0;bottom:16px;text-align:center;font-size:11.5px;color:#8b938c;pointer-events:auto}
+.credit a{color:inherit}
+</style>
+</head>
+<body>
+<main id="app">
+  <canvas id="back"></canvas>
+  <div class="brand" id="brand"><svg width="25" height="25" viewBox="0 0 25 25"><circle cx="12.500" cy="12.500" r="12.500" fill="#ffb454"/><path d="M1.500 18.500L9 9l4.500 5.500L16.500 11l7 8A12.500 12.500 0 0 1 1.500 18.500z" fill="#0b2233"/></svg>Ridge</div>
+  <div class="hello" id="hello"><h1>Welcome back</h1><p>The trail is right where you left it.</p></div>
+  <form id="sheet" onsubmit="return false">
+    <label class="field"><svg width="20" height="20" fill="none" stroke="#e8703a" stroke-width="1.800" stroke-linejoin="round"><rect x="2" y="4" width="16" height="12" rx="2.500"/><path d="M2.500 5.500L10 11l7.500-5.500"/></svg><input type="email" placeholder="Email" aria-label="Email" autocomplete="email"></label>
+    <label class="field"><svg width="20" height="20" fill="none" stroke="#e8703a" stroke-width="1.800"><rect x="3.500" y="8.500" width="13" height="9" rx="2.500"/><path d="M6.500 8.500V6a3.500 3.500 0 0 1 7 0v2.500"/></svg><input type="password" placeholder="Password" aria-label="Password" autocomplete="current-password"></label>
+    <a class="forgot" href="#">Forgot password?</a>
+    <button class="main" type="button" id="login">Log in</button>
+    <button class="touch" type="button" id="touch"><svg width="21" height="21" fill="none" stroke="#e8703a" stroke-width="1.700" stroke-linecap="round"><path d="M3 12c0-6 3-9.500 7.500-9.500S18 6 18 11v3M6.300 16.500c-.6-1.500-.8-3-.8-4.500C5.500 8 7.500 5.500 10.500 5.500s5 2.500 5 6c0 2.500 0 4.500-.6 6.500M9.500 18.500C8.400 16.500 8 14.500 8 12c0-2.500 1-3.800 2.500-3.800S13 9.500 13 12c0 2.500 0 4.500-.5 6.500M10.500 11.500c0 2 .2 3.500.5 5"/></svg>Continue with fingerprint</button>
+    <div class="new">New here? <a href="#">Create account</a></div>
+  </form>
+  <div id="dim"></div>
+  <canvas id="front"></canvas>
+  <div id="end"><h2 id="word"></h2><p id="sub"></p><button id="out" type="button">Log out</button></div>
+  <div class="credit" id="credit">free code by <a href="https://www.instagram.com/sicscod.drops/" target="_blank" rel="noopener">@sicscod.drops</a></div>
+</main>
+<script>
+// ===== Ridge · free code by @sicscod.drops =====
+const Q = new URLSearchParams(location.search);
+const CONFIG = {
+  app:   "Ridge",
+  name:  Q.get("name") || "Delly",
+  glow:  "#ffb454",
+  layers: ["#f0a077", "#d97a5f",
+           "#a3546a", "#54405f",
+           "#152c3d"],
+  scan: 2.1,   // seconds
+};
+
+// your ridges become mountains
+function unlock(t) {
+  const roll  = ease(t, 0, .9);
+  const check = ease(t, .8, 1.2);
+  const fall  = ease(t, 1.75, 2.6);
+  const land  = ease(t, 1.8, 3.1);
+  const dawn  = ease(t, 2.2, 3.8);
+
+  drawSky(dawn);
+  drawSun(roll, dawn);
+  drawMountains(land, dawn);
+  dropSheet(fall);
+  drawModal(1, fall);
+
+  ridges.forEach((r, i) => {
+    const lag = i * .012;
+    const line = land > 0
+      ? mix(r.ring, peak(r), land*1.17 - lag)
+      : curl(r.finger, roll);
+    stroke(line, CONFIG.glow, 3.4 - dawn);
+  });
+
+  drawCheck(check, fall);
+  showName(t - 3.1);
+}
+
+// ---------- helpers ----------
+const $ = id => document.getElementById(id);
+const clamp = x => x < 0 ? 0 : x > 1 ? 1 : x;
+const smooth = x => (x = clamp(x), x < .5 ? 4*x*x*x : 1 - Math.pow(-2*x + 2, 3)/2);
+function ease(t, a, b) { return smooth((t - a) / (b - a)); }
+const spring = t => t <= 0 ? 0 : 1 - Math.exp(-7*t) * Math.cos(9*t);
+const lerp = (a, b, k) => a + (b - a)*k;
+const W = 390, H = 844, CX = 195, CY = 372, DPR = 3;
+const ctxOf = id => { const c = $(id); c.width = W*DPR; c.height = H*DPR; const g = c.getContext("2d"); g.scale(DPR, DPR); return g; };
+const B = ctxOf("back"), F = ctxOf("front");
+F.lineCap = F.lineJoin = "round";
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const blend = (a, b, k) => { a = hex(a); b = hex(b); return `rgb(${a.map((v, i) => Math.round(lerp(v, b[i], k)))})`; };
+
+// ---------- mountains: one height function per layer ----------
+const seeds = [3.1, 8.4, 1.7, 5.9, 12.2];
+const tri = x => Math.abs(((x % 2) + 2) % 2 - 1);                 // sharp peaks
+function height(l, x, time) {
+  const s = seeds[l], u = x/W + time*.004*(l + 1);
+  return 470 + l*72 - (tri(u*(1.5 + l*.22) + s)*(118 - l*13) + tri(u*(4.1 + l*.6) + s*2)*27 + Math.sin(u*31 + s)*2.4 + tri(u*11 + s*3)*7);
+}
+
+// ---------- fingerprint: 9 nested arches cut into 15 segments ----------
+const ridges = [];
+(function build() {
+  const N = 90, cuts = [[0,1], [0,1], [0,.62,.68,1], [0,1], [0,.3,.355,1], [0,1], [0,.7,.745,1], [0,.42,.46,1], [.1,.36,.4,.66,.69,.93]];
+  cuts.forEach((c, i) => {
+    const r = 5.5 + i*7.4, pts = [];
+    const leg = Math.sqrt(Math.max(0, 1 - Math.pow(r/69, 2)))*70;   // legs end on an oval
+    const L = leg*(i % 2 ? .93 : 1), R = leg*(i % 3 ? .9 : 1), total = L + Math.PI*r*1.06 + R;
+    for (let k = 0; k <= 260; k++) {
+      let d = k/260*total, x, y;
+      if (d < L) { x = -r; y = L - d; }
+      else if (d < total - R) { const a = Math.PI - (d - L)/(total - L - R)*Math.PI; x = Math.cos(a)*r; y = -Math.sin(a)*r*1.12; }
+      else { x = r; y = d - (total - R); }
+      x += y > 0 ? Math.sin(y*.045)*(4 + i*.35) * (x > 0 ? .45 : 1) : 0;
+      pts.push([x, y - 6]);
+    }
+    for (let j = 0; j < c.length; j += 2) {
+      const a = c[j], b = c[j + 1], f = [];
+      for (let k = 0; k < N; k++) { const q = (a + (b - a)*k/(N - 1))*260, m = Math.min(259, q | 0); f.push([lerp(pts[m][0], pts[m+1][0], q - m) + CX, lerp(pts[m][1], pts[m+1][1], q - m) + CY - 22]); }
+      ridges.push({ finger: f, order: i });
+    }
+  });
+  const n = ridges.length, per = 3;                                 // 15 segments -> 5 layers x 3 pieces
+  ridges.forEach((r, i) => {
+    const l = Math.floor(i/per), p = i % per;
+    r.ring = r.finger.map((_, k) => { const a = -Math.PI/2 + (i + k/(N-1)*1.04)/n*Math.PI*2; return [CX + Math.cos(a)*42, CY - 22 + Math.sin(a)*42]; });
+    r.layer = l; r.x = r.finger.map((_, k) => -12 + (p + k/(N-1))/per*(W + 24));
+  });
+})();
+
+const peak = r => r.x.map(x => [x, height(r.layer, x, clock - landed)]);
+function curl(line, k) {                                            // every arch bends into the same circle
+  const cy = CY - 22;
+  return line.map(([x, y]) => {
+    const r = Math.hypot(x - CX, y - cy), top = Math.atan2(x - CX, cy - y);   // angle from 12 o'clock
+    const a = top*lerp(1, 1.22, k) + k*1.6, R = lerp(r, 42, k);
+    return [CX + Math.sin(a)*R, cy - Math.cos(a)*R];
+  });
+}
+const mix = (a, b, k) => { k = smooth(k); const sw = Math.sin(k*Math.PI);
+  return a.map((p, i) => { const q = b[i], s = i/a.length; return [lerp(p[0], q[0], k) + sw*Math.sin(s*5 + k*4)*16, lerp(p[1], q[1], k) + sw*Math.cos(s*4 + k*3)*16]; }); };
+function stroke(p, color, w = 3.4, alpha = 1, upto = 1) {
+  if (alpha <= 0 || upto <= 0) return;
+  F.globalAlpha = alpha; F.strokeStyle = color; F.lineWidth = w; F.beginPath();
+  const n = Math.max(2, Math.round(p.length*upto));
+  for (let i = 0; i < n; i++) i ? F.lineTo(p[i][0], p[i][1]) : F.moveTo(p[i][0], p[i][1]);
+  F.stroke(); F.globalAlpha = 1;
+}
+
+// ---------- scenery ----------
+const stars = Array.from({ length: 70 }, (_, i) => [(i*137.5) % W, (i*i*7.3) % 420, .5 + (i*31 % 10)/9, i]);
+let clock = 0;
+function drawSky(dawn) {
+  const g = B.createLinearGradient(0, 0, 0, 620);
+  g.addColorStop(0, blend("#0a1d2f", "#2b6a86", dawn)); g.addColorStop(.45, blend("#143f55", "#f0a868", dawn)); g.addColorStop(.8, blend("#1d5566", "#ffdca6", dawn));
+  B.fillStyle = g; B.fillRect(0, 0, W, H);
+  B.fillStyle = "#fff";
+  for (const [x, y, r, i] of stars) { B.globalAlpha = (1 - dawn)*(.35 + .35*Math.sin(clock*1.7 + i)); B.beginPath(); B.arc(x, y, r, 0, 7); B.fill(); }
+  B.globalAlpha = 1;
+}
+function nightHills(off) {                                          // the hills behind "Welcome back"
+  if (off > 520) return;
+  const c = ["#1f5b6b", "#18495a", "#113748", "#0c2838"];
+  const m = B.createRadialGradient(292, 128 - off*.2, 0, 292, 128 - off*.2, 120); m.addColorStop(0, "rgba(255,214,150,.42)"); m.addColorStop(1, "rgba(255,214,150,0)");
+  const fade = clamp(1 - off/260); B.globalAlpha = fade; B.fillStyle = m; B.fillRect(150, 0, 240, 280);
+  B.fillStyle = "#ffe2b0"; B.beginPath(); B.arc(292, 128 - off*.2, 27, 0, 7); B.fill(); B.globalAlpha = 1;
+  c.forEach((col, l) => { B.fillStyle = col; B.beginPath(); B.moveTo(0, H);
+    for (let x = 0; x <= W; x += 3) B.lineTo(x, height(l, x*.9 + 150, clock) - 246 - l*34 + off*(1 + l*.25));
+    B.lineTo(W, H); B.fill(); });
+}
+function drawMountains(land, dawn) {
+  if (land <= .8) return;
+  CONFIG.layers.forEach((col, l) => {
+    const k = smooth((land - .8)*5 - l*.0) , base = B;
+    base.globalAlpha = k; const g = base.createLinearGradient(0, 380 + l*70, 0, 640 + l*70);
+    g.addColorStop(0, col); g.addColorStop(1, blend(col, "#ffd9a8", l < 4 ? .38 - l*.05 : 0));
+    base.fillStyle = g; base.beginPath(); base.moveTo(0, H + 4);
+    for (let x = 0; x <= W; x += 2) base.lineTo(x, height(l, x, clock - landed));
+    base.lineTo(W, H + 4); base.fill(); base.globalAlpha = 1;
+  });
+}
+let landed = 0;
+function dropSheet(k) {
+  const y = k*640, bend = Math.sin(k*Math.PI)*70 + 0;
+  const s = $("sheet"); s.style.transform = `translateY(${y}px)`;
+  s.style.clipPath = `path("M0 ${26 + bend*.4} Q ${W/2} ${-2 - bend*.5 + 0} ${W} ${26 + bend*.4} V 640 H 0 Z")`;
+  s.style.visibility = k >= 1 ? "hidden" : "visible";
+  const o = clamp(1 - k*2.4); for (const id of ["hello", "brand"]) { $(id).style.opacity = o; $(id).style.transform = `translateY(${-k*50}px)`; }
+  $("credit").style.opacity = clamp(1 - k*3);
+  nightHills(k*620);
+}
+function round(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, Math.min(r, w/2, h/2)); }
+function drawModal(open, close) {                                   // grows out of the button, shrinks into the ring
+  const a = spring(open*.62), k = open >= 1 ? 1 : a;
+  const w = lerp(lerp(334, 236, k), 84, close), h = lerp(lerp(56, 268, k), 84, close);
+  const y = lerp(lerp(644, CY, k), CY - 22, close);
+  $("dim").style.opacity = .66*clamp(open*1.6)*(1 - close);
+  if (close >= 1) return;
+  F.globalAlpha = clamp(open*5)*(1 - smooth(close*1.6 - .6)); F.fillStyle = "#0a1a26"; round(F, CX - w/2, y - h/2, w, h, lerp(40, 42, close)); F.fill(); F.globalAlpha = 1;
+}
+function label(text, alpha) { F.globalAlpha = clamp(alpha); F.fillStyle = "#fff"; F.font = '600 17px "Instrument Sans"'; F.textAlign = "center"; F.fillText(text, CX, CY + 98); F.globalAlpha = 1; }
+function drawSun(roll, dawn) {
+  if (roll < .9) return;
+  const k = smooth(dawn*1.5), y = lerp(CY - 22, 326, k), r = lerp(42, 66, k);
+  if (dawn > 0) {
+    const g = B.createRadialGradient(CX, y, r*.6, CX, y, 260); g.addColorStop(0, `rgba(255,226,160,${.85*dawn})`); g.addColorStop(1, "rgba(255,200,120,0)");
+    B.globalCompositeOperation = "destination-over"; B.globalCompositeOperation = "source-over";
+    sun = { y, r, g, k }; paintSun();
+  }
+  F.globalAlpha = 1 - k; F.strokeStyle = CONFIG.glow; F.lineWidth = 3.4; F.beginPath(); F.arc(CX, CY - 22, 42, 0, 7); F.stroke(); F.globalAlpha = 1;
+}
+let sun = null;
+function paintSun() { if (!sun) return; B.fillStyle = sun.g; B.fillRect(0, 0, W, H); B.globalAlpha = sun.k; B.fillStyle = "#fff3d2"; B.beginPath(); B.arc(CX, sun.y, sun.r, 0, 7); B.fill(); B.globalAlpha = 1; }
+function drawCheck(k, gone) {
+  if (k <= 0 || gone >= 1) return; const p = [[-17, 1], [-5, 13], [18, -12]], y = CY - 22, a = Math.min(1, k*2.4), b = clamp(k*1.7 - .7);
+  F.globalAlpha = 1 - smooth(gone*1.4); F.strokeStyle = CONFIG.glow; F.lineWidth = 5; F.beginPath(); F.moveTo(CX + p[0][0], y + p[0][1]);
+  F.lineTo(CX + lerp(p[0][0], p[1][0], a), y + lerp(p[0][1], p[1][1], a)); if (b > 0) F.lineTo(CX + lerp(p[1][0], p[2][0], b), y + lerp(p[1][1], p[2][1], b));
+  F.stroke(); F.globalAlpha = 1;
+}
+$("word").innerHTML = [...CONFIG.app].map(c => `<span>${c}</span>`).join(""); $("sub").textContent = `Good morning, ${CONFIG.name}`;
+function showName(t) {
+  $("end").style.visibility = t > 0 ? "visible" : "hidden"; $("end").style.pointerEvents = t > 1 ? "auto" : "none";
+  [...$("word").children].forEach((s, i) => { const k = spring(t - i*.06); s.style.transform = `translateY(${(1 - k)*46}px)`; s.style.opacity = clamp((t - i*.06)*5); });
+  $("sub").style.opacity = clamp((t - .5)*2.5); $("out").style.opacity = clamp((t - 1)*2)*.9;
+}
+
+// ---------- the scan ----------
+function scan(t, quick) {
+  const open = clamp(t/.75), draw = clamp((t - .2)/.75), k = quick ? 0 : clamp((t - 1)/CONFIG.scan);
+  drawSky(0); dropSheet(0); drawModal(open, 0);
+  const sweep = .5 - .5*Math.cos(k*Math.PI*4);                      // two passes, up and down
+  const yLine = lerp(CY + 54, CY - 98, sweep), full = Math.max(sweep, k > .25 ? 1 : 0);
+  ridges.forEach((r, i) => {
+    stroke(r.finger, "#35505f", 3.4, 1, smooth(draw*1.7 - r.order*.075));
+    if (k > 0) stroke(r.finger, CONFIG.glow, 3.4, 1, smooth(clamp(k*2.1 - ((i*7) % 15)/15*1.0)));
+  });
+  if (k > 0 && k < 1) {
+    const g = F.createLinearGradient(0, yLine - 24, 0, yLine + 24); g.addColorStop(0, "rgba(255,180,84,0)"); g.addColorStop(.5, "rgba(255,180,84,.34)"); g.addColorStop(1, "rgba(255,180,84,0)");
+    F.fillStyle = g; F.fillRect(CX - 84, yLine - 24, 168, 48); F.fillStyle = "#ffe3b5"; round(F, CX - 80, yLine - 1, 160, 2, 1); F.fill();
+  }
+  label("Reading your print", (t - .8)*4);
+}
+
+// ---------- loop ----------
+let state = "idle", t0 = 0;
+const go = s => { state = s; t0 = clock; };
+$("touch").onclick = $("login").onclick = () => state === "idle" && go("scan");
+$("out").onclick = () => state === "in" && go("back");
+const SCAN_END = 1 + CONFIG.scan + .1;
+function frame() {
+  clock = performance.now()/1000; const t = clock - t0;
+  const s = Math.min(innerWidth/W, innerHeight/H); $("app").style.transform = `scale(${s})`; $("app").style.borderRadius = innerWidth > innerHeight ? "44px" : 0;
+  B.globalAlpha = F.globalAlpha = 1; F.clearRect(0, 0, W, H);
+  if (state === "scan" && t >= SCAN_END) { t0 += SCAN_END; state = "in"; landed = t0 + 3.3; }
+  if (state === "idle") { sun = null; drawSky(0); dropSheet(0); $("dim").style.opacity = 0; }
+  else if (state === "scan") scan(t);
+  else if (state === "in") {
+    const u = clock - t0; landed = Math.min(clock, t0 + 3.3); unlockFrame(u);
+  } else { const k = 1 - smooth(t/.8); sun = null; drawSky(k*.0); dropSheet(k); showName(-1); $("dim").style.opacity = 0; if (t > .8) go("idle"); }
+  requestAnimationFrame(frame);
+}
+function unlockFrame(u) {
+  unlock(u);
+  label(`Unlocked, hi ${CONFIG.name}`, Math.min((u - .7)*5, (1.75 - u)*6));
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
