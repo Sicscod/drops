@@ -73,6 +73,7 @@ Saw a drop in a video? Its number is the folder.
 | 64 | [🔢 Four Digits](64-four-digits) | A code screen where the four digits bounce, melt together and unlock the app. |
 | 65 | [🐉 dragon.js](65-dragon-js) | A dragon made of letters that hears the word "bug" and burns it. |
 | 66 | [🍔 Hot in 12](66-hot-in-12) | An order button that turns into a road, and a scooter that brings the burger. |
+| 67 | [🕳️ blackhole.js](67-blackhole-js) | A black hole made of letters that eats whatever you type. |
 
 ## How to use a drop
 1. Open its folder → download `index.html`

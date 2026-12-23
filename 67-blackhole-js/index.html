@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>blackhole.js</title>
+<meta name="description" content="A black hole made of letters that bends light and eats whatever you type. One HTML file, no libraries. Free code by @sicscod.drops">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&display=block">
+<style>
+html,body{margin:0;height:100%;background:#030303;overflow:hidden;font-family:"JetBrains Mono",ui-monospace,monospace;color:#ffab4a}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hud{position:fixed;font-weight:700;font-size:12px;line-height:1.5;letter-spacing:.04em;white-space:pre;pointer-events:none}
+#tl{left:16px;top:12px}#tr{right:16px;top:12px;text-align:right}.hud b{color:#fff1d8}
+form{position:fixed;left:0;right:0;bottom:32px;margin:0;display:flex;justify-content:center;font-weight:700;font-size:19px;text-shadow:0 0 8px #030303,0 0 8px #030303}
+input{font:inherit;color:#fff;background:none;border:0;outline:0;padding:0;width:0;caret-color:transparent}
+#caret{width:11px;height:23px;background:#ffab4a;display:inline-block;margin-left:1px}
+.credit{position:fixed;left:0;right:0;bottom:9px;text-align:center;font-size:10.5px;opacity:.5}.credit a{color:inherit}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="A black hole made of letters that bends light and eats whatever you type."></canvas>
+<div class="hud" id="tl"></div><div class="hud" id="tr"></div>
+<form id="f"><span>hole.eat("</span><input id="who" maxlength="14" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Type and press enter"><i id="caret"></i><span>")</span></form>
+<div class="credit">free code by <a href="https://www.instagram.com/sicscod.drops/" target="_blank" rel="noopener">@sicscod.drops</a></div>
+<script>
+// ===== blackhole.js · free code by @sicscod.drops =====
+const Q = new URLSearchParams(location.search);
+const CONFIG = {
+  back: "#030303", chars: "=+*%#&@", density: 134,
+  ramp: ["#1c0a02", "#5e2706", "#c0600f", "#ffab4a", "#ffdb9c", "#ffffff"],
+  size: .3, tilt: .2,     // hole radius, disk angle
+};
+
+// how bright is this point?
+function shade(x, y) {
+  const r = Math.hypot(x, y), R = CONFIG.size*swell;
+  if (r < R) return front(x, y, R);          // the shadow
+
+  // light from behind is bent over the top
+  const ring = Math.exp(-Math.pow((r - R*1.05)/.018, 2));
+  const bend = R*R*2.1/r;
+  const back = disk(x, (Math.abs(y) - bend)/CONFIG.tilt*.75, R);
+  const halo = back*Math.exp(-(r - R)*2.2)*1.05;
+
+  return Math.max(front(x, y, R), halo, ring*1.1) + stars(x, y, r, R);
+}
+
+// ---------- letters on a grid ----------
+const cv = document.getElementById("c"), g = cv.getContext("2d");
+const clamp = x => x < 0 ? 0 : x > 1 ? 1 : x, lerp = (a, b, k) => a + (b - a)*k, smooth = x => (x = clamp(x), x*x*(3 - 2*x));
+const ease = (t, a, b) => smooth((t - a)/(b - a));
+const hash = (x, y = 0) => { const s = Math.sin(x*127.1 + y*311.7)*43758.5453; return s - Math.floor(s); };
+function noise(x, y) { const i = Math.floor(x), j = Math.floor(y), u = smooth(x - i), v = smooth(y - j); return lerp(lerp(hash(i, j), hash(i + 1, j), u), lerp(hash(i, j + 1), hash(i + 1, j + 1), u), v); }
+const fbm = (x, y) => noise(x, y)*.5 + noise(x*2.1 + 5, y*2.1)*.27 + noise(x*4.3, y*4.3 + 9)*.15 + noise(x*8.7, y*8.7)*.08;
+const RGB = CONFIG.ramp.map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+const LUT = Array.from({ length: 64 }, (_, i) => { const v = i/63*(RGB.length - 1), k = Math.min(RGB.length - 2, v | 0); return `rgb(${RGB[k].map((c, j) => Math.round(lerp(c, RGB[k + 1][j], v - k)))})`; });
+let DPR = 1, WW, HH, cw, ch, cols, rows, now = 0, U = 1;
+const M = { x: .5, y: .5, seen: -9 };
+function size() { DPR = Math.min(2, devicePixelRatio || 1); WW = innerWidth; HH = innerHeight; cv.width = WW*DPR; cv.height = HH*DPR; U = Math.min(WW, HH*1.15); cw = +Q.get("cell") || Math.max(4.4, U/(CONFIG.density || 112)); ch = cw*1.62; cols = Math.ceil(WW/cw); rows = Math.ceil(HH/ch); }
+addEventListener("resize", size); size();
+addEventListener("pointermove", e => { M.x = e.clientX/WW; M.y = e.clientY/HH; M.seen = now; });
+let cells = Array.from({ length: 64 }, () => []);
+// put one letter: brightness 0..1, position in px
+function put(l, x, y, v) { if (v > .03) cells[Math.min(63, clamp(v)*63 | 0)].push(l, x, y); }
+// shade the whole grid: fn(x, y) in units where the short side is 2, returns brightness
+function grid(fn, chars = CONFIG.chars) { for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) { const X = (q + .5)*cw, Y = (r + .5)*ch, v = fn((X - WW/2)/U*2, (Y - HH/2)/U*2, q, r); if (v > .03) { const w = v > .26; put(w ? CONFIG.word ? (CONFIG.word + " ")[(q + r*3) % (CONFIG.word.length + 1)] : chars[Math.min(chars.length - 1, v*chars.length | 0)] : ".:-=+"[Math.min(4, v*18 | 0)], X, Y, v); } } }
+// draw with a normal canvas in greys, then turn every pixel into a letter
+const ink = document.createElement("canvas"), k = ink.getContext("2d", { willReadFrequently: true }), SS = 2;
+function scene(paint, chars = CONFIG.chars, gain = 1) {
+  if (ink.width !== cols*SS || ink.height !== rows*SS) { ink.width = cols*SS; ink.height = rows*SS; }
+  k.setTransform(1, 0, 0, 1, 0, 0); k.globalAlpha = 1; k.globalCompositeOperation = "source-over"; k.fillStyle = "#000"; k.fillRect(0, 0, ink.width, ink.height);
+  k.setTransform(SS*U/2/cw, 0, 0, SS*U/2/ch, WW/2/cw*SS, HH/2/ch*SS); k.lineCap = k.lineJoin = "round"; paint();
+  const d = k.getImageData(0, 0, ink.width, ink.height).data, w = ink.width;
+  for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) { let v = 0; for (let a = 0; a < SS; a++) for (let b = 0; b < SS; b++) v += d[((r*SS + a)*w + q*SS + b)*4]; v = v/(255*SS*SS)*gain; if (v < .035) continue; if (CONFIG.clear) v *= .22 + .78*smooth(Math.max(q*cw - CONFIG.clear, r*ch - 48)/46); v += (hash(q, r) - .5)*.05;
+    put(v > .24 ? CONFIG.word ? (CONFIG.word + " ")[(q + r*3) % (CONFIG.word.length + 1)] : chars[Math.min(chars.length - 1, v*chars.length | 0)] : ".:-=+"[Math.min(4, v*20 | 0)], (q + .5)*cw, (r + .5)*ch, v); }
+}
+// a letter as big pixels: glyph("A") -> [[x, y], ...] centred on 0
+const seen = {}; function glyph(c, h = 9) { const id = c + h; if (seen[id]) return seen[id]; const w = Math.ceil(h*.8), o = document.createElement("canvas").getContext("2d", { willReadFrequently: true }); o.canvas.width = w + 2; o.canvas.height = h + 2; o.font = `800 ${h*1.32}px "JetBrains Mono", monospace`; o.textAlign = "center"; o.textBaseline = "alphabetic"; o.fillStyle = "#fff"; o.fillText(c, w/2 + 1, h + .6); const d = o.getImageData(0, 0, w + 2, h + 2).data, p = []; for (let y = 0; y < h + 2; y++) for (let x = 0; x < w + 2; x++) if (d[(y*(w + 2) + x)*4 + 3] > 110) p.push([x - w/2 - .5, y - h/2 - .5]); return seen[id] = p; }
+const grey = v => { v = Math.round(clamp(v)*255); return `rgb(${v},${v},${v})`; };
+// smooth closed shape through points
+function shape(p, fill, line, lw = .01, open) { k.beginPath(); const n = p.length, P = i => open ? p[Math.max(0, Math.min(n - 1, i))] : p[(i + n) % n]; k.moveTo(...p[0]); for (let i = 0; i < (open ? n - 1 : n); i++) { const a = P(i - 1), b = P(i), c = P(i + 1), d = P(i + 2); k.bezierCurveTo(b[0] + (c[0] - a[0])/6, b[1] + (c[1] - a[1])/6, c[0] - (d[0] - b[0])/6, c[1] - (d[1] - b[1])/6, c[0], c[1]); } if (!open) k.closePath(); if (fill !== null) { k.fillStyle = fill; k.fill(); } if (line) { k.strokeStyle = line; k.lineWidth = lw; k.stroke(); } }
+function rad(x, y, r, a, b) { const o = k.createRadialGradient(x, y, 0, x, y, r); o.addColorStop(0, a); o.addColorStop(1, b); return o; }
+function flush(fillA = .16) {
+  g.font = `800 ${cw*1.6}px "JetBrains Mono", monospace`; g.textAlign = "center"; g.textBaseline = "middle";
+  g.globalAlpha = fillA; if (fillA) cells.forEach((k, i) => { g.fillStyle = LUT[i]; for (let j = 0; j < k.length; j += 3) g.fillRect(k[j+1] - cw/2, k[j+2] - ch/2, cw + .3, ch*.84); });
+  g.globalAlpha = 1; cells.forEach((k, i) => { g.fillStyle = LUT[i]; for (let j = 0; j < k.length; j += 3) g.fillText(k[j], k[j+1], k[j+2]); k.length = 0; });
+}
+function halo(x, y, r, color, a) { const o = g.createRadialGradient(x, y, 0, x, y, r); o.addColorStop(0, color + Math.round(clamp(a)*255).toString(16).padStart(2, "0")); o.addColorStop(1, color + "00"); g.fillStyle = o; g.fillRect(0, 0, WW, HH); }
+const hud = (a, b, c, d) => { document.getElementById("tl").innerHTML = `${a}\n<b>${b}</b>`; document.getElementById("tr").innerHTML = `<b>${c}</b>\n${d}`; };
+// the line at the bottom: type something, press enter
+const who = document.getElementById("who"), fit = () => who.style.width = who.value.length + "ch";
+who.oninput = fit; document.getElementById("f").onsubmit = e => { e.preventDefault(); run(who.value.trim()); };
+addEventListener("pointerdown", e => { window.onTap && onTap(e.clientX/WW, e.clientY/HH); setTimeout(() => who.focus({ preventScroll: true })); }); addEventListener("keydown", () => who.focus());
+const script = Q.get("type") || Q.get("name") || "";
+let auto = script ? Q.get("keys") ? Q.get("keys").split(",").map(Number) : [...script, 0].map((_, i) => 1.2 + i*.2) : null;
+function frame() {
+  now = performance.now()/1000;
+  if (auto && auto.length) { const n = auto.filter(k => now >= k).length; who.value = script.slice(0, Math.min(n, script.length)); fit(); if (n === auto.length) { auto = null; run(script); } }
+  g.setTransform(DPR, 0, 0, DPR, 0, 0); g.globalAlpha = 1; g.fillStyle = CONFIG.back; g.fillRect(0, 0, WW, HH);
+  draw(now); document.getElementById("caret").style.opacity = now % 1 < .55 ? 1 : 0;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+let swell = 1, power = 1, spin = 0, eaten = 0, word = "", ate = -1e9, last = 0;
+// the disk itself: spinning gas, brighter on the side that moves toward you
+function disk(x, d, R) {
+  const r = Math.hypot(x, d); if (r < R*1.28 || r > R*4.1) return 0;
+  const a = Math.atan2(d, x), k = (r/R - 1.28)/3.1, s = spin*2.6/Math.pow(r/R, 1.5);
+  const c = Math.cos(a - s), q = Math.sin(a - s), gas = .3 + fbm(c*r*5 + 20, q*r*5 + 20)*1.05, rings = .74 + .26*Math.sin(r*62);
+  return clamp(gas*rings)*Math.pow(1 - clamp(k*1.1), 1.5)*smooth(k*14)*(1 - .42*x/r)*1.25*power;
+}
+function front(x, y, R) { const d = y/CONFIG.tilt; return y > -.01 || Math.hypot(x, y) > R ? disk(x, d, R) : 0; }
+function stars(x, y, r, R) { const k = 1 + R*R*1.4/(r*r), a = Math.atan2(y, x), u = Math.cos(a)*r/k*30 + 90, v = Math.sin(a)*r/k*30 + 90, h = hash(Math.floor(u), Math.floor(v)); return h > .986 ? (.2 + .5*hash(Math.floor(v), 3))*(.6 + .4*Math.sin(now*3 + h*900)) : 0; }
+function run(w) { word = (w || "mondays").toUpperCase(); ate = now; }
+function onTap() { run(["BUGS", "MONDAYS", "DEADLINES", "MEETINGS"][Math.random()*4 | 0]); }
+function draw(t) {
+  const u = t - ate, end = 1.7 + word.length*.13, burst = u > end - .2 ? Math.exp(-Math.max(0, u - end)*1.1)*ease(u, end - .2, end) : 0;
+  swell = 1 + .2*burst*Math.cos((u - end)*9)*Math.exp(-Math.max(0, u - end)) + .1*ease(u, .4, end)*(u < end ? 1 : Math.exp(-(u - end)*.4)); power = 1 + burst*1.5; spin += Math.min(.05, t - last)*(1 + burst*4 + ease(u, 0, 1)*(u < end ? 1.5 : 0)); last = t;
+  const mx = M.seen > now - 4 ? (M.x - .5)*.14 : Math.sin(t*.4)*.05; CONFIG.tilt = .2 + (M.seen > now - 4 ? (M.y - .5)*.2 : Math.sin(t*.5)*.03);
+  halo(WW/2, HH*.46, U*.75, "#ff7a1a", .14 + .3*burst);
+  const ca = Math.cos(-.22 + mx), sa = Math.sin(-.22 + mx); grid((x, y) => { y += .1; return shade(x*ca - y*sa, x*sa + y*ca); });
+  // the shockwave when it swallows
+  if (u > end && u < end + 1.6) { const k = u - end; for (let i = 0; i < 700; i++) { const a = hash(i)*6.283, r = (.34 + k*1.5)*(1 + (hash(i, 2) - .5)*.1), X = Math.cos(a)*r, Y = Math.sin(a)*r*.42; put("*+:."[i % 4], (X*ca + Y*sa)*U/2 + WW/2, (-X*sa + Y*ca - .1)*U/2 + HH/2, (1 - k/1.6)*.9); } }
+  // the word spirals in, stretched like spaghetti
+  if (u >= 0 && u < end) [...word].forEach((c, i) => { const k = clamp((u - .25 - i*.13)/1.45), e = k*k, r = lerp(.86, .1, e), a = lerp(1.57 + (word.length/2 - i - .5)*.125, 1.1 + 7.6, Math.pow(k, 1.7)), n = 5; if (k >= 1) return;
+    for (let z = 0; z < 1 + k*16; z++) { const rr = r + z*.013*k, aa = a - z*.055*k, X = Math.cos(aa)*rr, Y = Math.sin(aa)*rr*lerp(.8, .5, k); const px = X*U/2 + WW/2, py = (Y - .1)*U/2 + HH/2; const G = glyph(c, 9), sz = lerp(1.15, .35, k); if (z && k < .12) break; for (const [dx, dy] of G) put(c, px + dx*sz*cw, py + dy*sz*ch*.72, 1.1 - z*.055); } });
+  if (u > end && u < 1e6) eaten = 1;
+  flush(.16);
+  hud("BLACKHOLE.JS", u < end ? "EATING" : u < end + 5 ? "DELICIOUS" : "HUNGRY", `${(6.1 + (eaten ? .7 : 0)*ease(u, end, end + .6)).toFixed(2)} SUNS`, u > end && u < 60 ? `${word.toLowerCase().replace(/[<&]/g, "")}: gone` : "LIGHT: BENT");
+}
+</script>
+</body>
+</html>
