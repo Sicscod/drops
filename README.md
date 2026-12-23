@@ -78,6 +78,7 @@ Saw a drop in a video? Its number is the folder.
 | 69 | [🌹 rose.js](69-rose-js) | A rose made of letters that blooms from a name. |
 | 70 | [🧾 Paid](70-paid) | Slide to pay: the card dives into the slot and a paper receipt prints out. |
 | 71 | [💚 matrix.js](71-matrix-js) | Green code rain that finds a name and falls around it. |
+| 72 | [💿 Side A](72-side-a) | A music player where the cover opens and the needle drops. |
 
 ## How to use a drop
 1. Open its folder → download `index.html`
