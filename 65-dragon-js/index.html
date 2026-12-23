@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>dragon.js</title>
+<meta name="description" content="A dragon made of letters that watches your cursor and breathes fire at your bugs. One HTML file, no libraries. Free code by @sicscod.drops">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&display=block">
+<style>
+html,body{margin:0;height:100%;background:#050302;overflow:hidden;font-family:"JetBrains Mono",ui-monospace,monospace;color:#ff8a1e}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hud{position:fixed;font-weight:700;font-size:12px;line-height:1.5;letter-spacing:.04em;white-space:pre;pointer-events:none}
+#tl{left:16px;top:12px}#tr{right:16px;top:12px;text-align:right}.hud b{color:#ffe9c2}
+form{position:fixed;left:0;right:0;bottom:32px;margin:0;display:flex;justify-content:center;font-weight:700;font-size:19px;text-shadow:0 0 8px #050302,0 0 8px #050302}
+input{font:inherit;color:#fff;background:none;border:0;outline:0;padding:0;width:0;caret-color:transparent}
+#caret{width:11px;height:23px;background:#ff8a1e;display:inline-block;margin-left:1px}
+.credit{position:fixed;left:0;right:0;bottom:9px;text-align:center;font-size:10.5px;opacity:.5}.credit a{color:inherit}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="A dragon made of letters that watches your cursor and breathes fire at your bugs."></canvas>
+<div class="hud" id="tl"></div><div class="hud" id="tr"></div>
+<form id="f"><span>dragon.say("</span><input id="who" maxlength="14" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Type and press enter"><i id="caret"></i><span>")</span></form>
+<div class="credit">free code by <a href="https://www.instagram.com/sicscod.drops/" target="_blank" rel="noopener">@sicscod.drops</a></div>
+<script>
+// ===== dragon.js · free code by @sicscod.drops =====
+const Q = new URLSearchParams(location.search);
+const CONFIG = {
+  back: "#050302", chars: "=+*%#&@", density: 140, clear: 128,
+  ramp: ["#240b02", "#6e2203", "#cf4a08", "#ff8a1e", "#ffc861", "#fff4d6"],
+  flames: 60,     // sparks per frame
+};
+
+// open wide, then burn
+function breathe(t) {
+  const inhale = ease(t, 0, .45);
+  const roar = ease(t, .45, .62) * (1 - ease(t, 4.4, 5));
+  jaw = inhale*.12 + roar*.42;
+  heat = roar;
+  tilt = -inhale*.1 + roar*.14;
+  if (roar < .1) return;
+  for (let i = 0; i < CONFIG.flames; i++) {
+    const a = tilt + .16 + (Math.random() - .5)*.62;
+    const v = 1.6 + Math.random()*1.9;
+    fire.push({
+      x: .3, y: .1,
+      vx: Math.cos(a)*v, vy: Math.sin(a)*v,
+      age: 0, life: .3 + Math.random()*.55,
+    });
+  }
+}
+
+// ---------- letters on a grid ----------
+const cv = document.getElementById("c"), g = cv.getContext("2d");
+const clamp = x => x < 0 ? 0 : x > 1 ? 1 : x, lerp = (a, b, k) => a + (b - a)*k, smooth = x => (x = clamp(x), x*x*(3 - 2*x));
+const ease = (t, a, b) => smooth((t - a)/(b - a));
+const hash = (x, y = 0) => { const s = Math.sin(x*127.1 + y*311.7)*43758.5453; return s - Math.floor(s); };
+function noise(x, y) { const i = Math.floor(x), j = Math.floor(y), u = smooth(x - i), v = smooth(y - j); return lerp(lerp(hash(i, j), hash(i + 1, j), u), lerp(hash(i, j + 1), hash(i + 1, j + 1), u), v); }
+const fbm = (x, y) => noise(x, y)*.5 + noise(x*2.1 + 5, y*2.1)*.27 + noise(x*4.3, y*4.3 + 9)*.15 + noise(x*8.7, y*8.7)*.08;
+const RGB = CONFIG.ramp.map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+const LUT = Array.from({ length: 64 }, (_, i) => { const v = i/63*(RGB.length - 1), k = Math.min(RGB.length - 2, v | 0); return `rgb(${RGB[k].map((c, j) => Math.round(lerp(c, RGB[k + 1][j], v - k)))})`; });
+let DPR = 1, WW, HH, cw, ch, cols, rows, now = 0, U = 1;
+const M = { x: .5, y: .5, seen: -9 };
+function size() { DPR = Math.min(2, devicePixelRatio || 1); WW = innerWidth; HH = innerHeight; cv.width = WW*DPR; cv.height = HH*DPR; U = Math.min(WW, HH*1.15); cw = +Q.get("cell") || Math.max(4.4, U/(CONFIG.density || 112)); ch = cw*1.62; cols = Math.ceil(WW/cw); rows = Math.ceil(HH/ch); }
+addEventListener("resize", size); size();
+addEventListener("pointermove", e => { M.x = e.clientX/WW; M.y = e.clientY/HH; M.seen = now; });
+let cells = Array.from({ length: 64 }, () => []);
+// put one letter: brightness 0..1, position in px
+function put(l, x, y, v) { if (v > .03) cells[Math.min(63, clamp(v)*63 | 0)].push(l, x, y); }
+// shade the whole grid: fn(x, y) in units where the short side is 2, returns brightness
+function grid(fn, chars = CONFIG.chars) { for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) { const X = (q + .5)*cw, Y = (r + .5)*ch, v = fn((X - WW/2)/U*2, (Y - HH/2)/U*2, q, r); if (v > .03) { const w = v > .26; put(w ? CONFIG.word ? (CONFIG.word + " ")[(q + r*3) % (CONFIG.word.length + 1)] : chars[Math.min(chars.length - 1, v*chars.length | 0)] : ".:-=+"[Math.min(4, v*18 | 0)], X, Y, v); } } }
+// draw with a normal canvas in greys, then turn every pixel into a letter
+const ink = document.createElement("canvas"), k = ink.getContext("2d", { willReadFrequently: true }), SS = 2;
+function scene(paint, chars = CONFIG.chars, gain = 1) {
+  if (ink.width !== cols*SS || ink.height !== rows*SS) { ink.width = cols*SS; ink.height = rows*SS; }
+  k.setTransform(1, 0, 0, 1, 0, 0); k.globalAlpha = 1; k.globalCompositeOperation = "source-over"; k.fillStyle = "#000"; k.fillRect(0, 0, ink.width, ink.height);
+  k.setTransform(SS*U/2/cw, 0, 0, SS*U/2/ch, WW/2/cw*SS, HH/2/ch*SS); k.lineCap = k.lineJoin = "round"; paint();
+  const d = k.getImageData(0, 0, ink.width, ink.height).data, w = ink.width;
+  for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) { let v = 0; for (let a = 0; a < SS; a++) for (let b = 0; b < SS; b++) v += d[((r*SS + a)*w + q*SS + b)*4]; v = v/(255*SS*SS)*gain; if (v < .035) continue; if (CONFIG.clear) v *= .22 + .78*smooth(Math.max(q*cw - CONFIG.clear, r*ch - 48)/46); v += (hash(q, r) - .5)*.05;
+    put(v > .24 ? CONFIG.word ? (CONFIG.word + " ")[(q + r*3) % (CONFIG.word.length + 1)] : chars[Math.min(chars.length - 1, v*chars.length | 0)] : ".:-=+"[Math.min(4, v*20 | 0)], (q + .5)*cw, (r + .5)*ch, v); }
+}
+// a letter as big pixels: glyph("A") -> [[x, y], ...] centred on 0
+const seen = {}; function glyph(c, h = 9) { const id = c + h; if (seen[id]) return seen[id]; const w = Math.ceil(h*.8), o = document.createElement("canvas").getContext("2d", { willReadFrequently: true }); o.canvas.width = w + 2; o.canvas.height = h + 2; o.font = `800 ${h*1.32}px "JetBrains Mono", monospace`; o.textAlign = "center"; o.textBaseline = "alphabetic"; o.fillStyle = "#fff"; o.fillText(c, w/2 + 1, h + .6); const d = o.getImageData(0, 0, w + 2, h + 2).data, p = []; for (let y = 0; y < h + 2; y++) for (let x = 0; x < w + 2; x++) if (d[(y*(w + 2) + x)*4 + 3] > 110) p.push([x - w/2 - .5, y - h/2 - .5]); return seen[id] = p; }
+const grey = v => { v = Math.round(clamp(v)*255); return `rgb(${v},${v},${v})`; };
+// smooth closed shape through points
+function shape(p, fill, line, lw = .01, open) { k.beginPath(); const n = p.length, P = i => open ? p[Math.max(0, Math.min(n - 1, i))] : p[(i + n) % n]; k.moveTo(...p[0]); for (let i = 0; i < (open ? n - 1 : n); i++) { const a = P(i - 1), b = P(i), c = P(i + 1), d = P(i + 2); k.bezierCurveTo(b[0] + (c[0] - a[0])/6, b[1] + (c[1] - a[1])/6, c[0] - (d[0] - b[0])/6, c[1] - (d[1] - b[1])/6, c[0], c[1]); } if (!open) k.closePath(); if (fill !== null) { k.fillStyle = fill; k.fill(); } if (line) { k.strokeStyle = line; k.lineWidth = lw; k.stroke(); } }
+function rad(x, y, r, a, b) { const o = k.createRadialGradient(x, y, 0, x, y, r); o.addColorStop(0, a); o.addColorStop(1, b); return o; }
+function flush(fillA = .16) {
+  g.font = `800 ${cw*1.6}px "JetBrains Mono", monospace`; g.textAlign = "center"; g.textBaseline = "middle";
+  g.globalAlpha = fillA; if (fillA) cells.forEach((k, i) => { g.fillStyle = LUT[i]; for (let j = 0; j < k.length; j += 3) g.fillRect(k[j+1] - cw/2, k[j+2] - ch/2, cw + .3, ch*.84); });
+  g.globalAlpha = 1; cells.forEach((k, i) => { g.fillStyle = LUT[i]; for (let j = 0; j < k.length; j += 3) g.fillText(k[j], k[j+1], k[j+2]); k.length = 0; });
+}
+function halo(x, y, r, color, a) { const o = g.createRadialGradient(x, y, 0, x, y, r); o.addColorStop(0, color + Math.round(clamp(a)*255).toString(16).padStart(2, "0")); o.addColorStop(1, color + "00"); g.fillStyle = o; g.fillRect(0, 0, WW, HH); }
+const hud = (a, b, c, d) => { document.getElementById("tl").innerHTML = `${a}\n<b>${b}</b>`; document.getElementById("tr").innerHTML = `<b>${c}</b>\n${d}`; };
+// the line at the bottom: type something, press enter
+const who = document.getElementById("who"), fit = () => who.style.width = who.value.length + "ch";
+who.oninput = fit; document.getElementById("f").onsubmit = e => { e.preventDefault(); run(who.value.trim()); };
+addEventListener("pointerdown", e => { window.onTap && onTap(e.clientX/WW, e.clientY/HH); setTimeout(() => who.focus({ preventScroll: true })); }); addEventListener("keydown", () => who.focus());
+const script = Q.get("type") || Q.get("name") || "";
+let auto = script ? Q.get("keys") ? Q.get("keys").split(",").map(Number) : [...script, 0].map((_, i) => 1.2 + i*.2) : null;
+function frame() {
+  now = performance.now()/1000;
+  if (auto && auto.length) { const n = auto.filter(k => now >= k).length; who.value = script.slice(0, Math.min(n, script.length)); fit(); if (n === auto.length) { auto = null; run(script); } }
+  g.setTransform(DPR, 0, 0, DPR, 0, 0); g.globalAlpha = 1; g.fillStyle = CONFIG.back; g.fillRect(0, 0, WW, HH);
+  draw(now); document.getElementById("caret").style.opacity = now % 1 < .55 ? 1 : 0;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+let jaw = 0, heat = 0, tilt = 0, fire = [], said = -1e9, word = "";
+function run(w) { word = w || "bug"; said = now; }
+function onTap() { run("bug"); }
+const curve = (p, w, v) => { for (let i = 0; i < p.length - 1; i++) { k.strokeStyle = grey(v*(1 - i/p.length*.25)); k.lineWidth = w*(1 - i/(p.length - 1)); k.beginPath(); k.moveTo(...p[i]); k.lineTo(...p[i+1]); k.stroke(); } };
+const bez = (a, b, c, n = 14) => Array.from({ length: n + 1 }, (_, i) => { const t = i/n, u = 1 - t; return [u*u*a[0] + 2*u*t*b[0] + t*t*c[0], u*u*a[1] + 2*u*t*b[1] + t*t*c[1]]; });
+function scales(x0, y0, x1, y1, s, v) { k.lineWidth = .008; for (let y = y0, r = 0; y < y1; y += s*.62, r++) for (let x = x0 + (r % 2)*s/2; x < x1; x += s) { k.strokeStyle = `rgba(0,0,0,${v})`; k.beginPath(); k.arc(x, y, s*.52, .15, Math.PI - .15); k.stroke(); } }
+function beast(t) {
+  const bob = Math.sin(t*1.6)*.018, blink = clamp(1 - Math.abs((t + .6) % 3.4 - .12)*11), L = heat, breath = .5 + .5*Math.sin(t*1.6);
+  k.save(); k.translate(-.12, .08 + bob); k.scale(1.16, 1.16); k.rotate(tilt);
+  // far horn, neck
+  curve(bez([-.3, -.36], [-.62, -.62], [-.7, -.98]), .1, .22);
+  const neck = [[-.42, -.34], [-.2, .1], [-.16, .34], [-.3, .56], [-.42, .8], [-.44, 1.3], [-1.5, 1.3], [-1.25, .5], [-.8, -.06]];
+  const ng = k.createLinearGradient(-1.1, 0, -.1, .3); ng.addColorStop(0, grey(.1)); ng.addColorStop(.55, grey(.36)); ng.addColorStop(1, grey(.2 + .5*L)); shape(neck, ng);
+  k.save(); k.beginPath(); shape(neck, null); k.clip(); scales(-1.5, -.4, .1, 1.3, .115, .62); k.restore();
+  for (let i = 0; i < 7; i++) { const u = i/6, x = lerp(-.46, -1.18, u), y = lerp(-.33, .42, u), s = .17 - Math.abs(u - .35)*.09; shape([[x + .06, y - .03], [x - s*.75, y - s*1.25], [x - .07, y + .08]], grey(.62 - u*.3)); }
+  // lower jaw
+  k.save(); k.translate(-.2, .14); k.rotate(jaw); k.translate(.2, -.14);
+  const jg = k.createLinearGradient(0, .08, 0, .42); jg.addColorStop(0, grey(.62 + .4*L)); jg.addColorStop(1, grey(.2)); shape([[-.3, .06], [-.02, .15], [.28, .17], [.56, .13], [.63, .2], [.52, .3], [.2, .33], [-.1, .4], [-.34, .34]], jg);
+  shape([[-.02, .33], [.02, .47], [.12, .33]], grey(.5)); shape([[.18, .31], [.24, .42], [.32, .3]], grey(.46));
+  for (let i = 0; i < 6; i++) { const x = .08 + i*.085; shape([[x, .17], [x + .025, .075 - (i === 5)*.035], [x + .052, .16]], grey(1)); }
+  k.restore();
+  if (jaw > .03) { shape([[-.18, .13], [.2, .08], [.56, .03], [.34, .16 + jaw*.42], [.1, .17 + jaw*.3]], grey(.06 + L)); if (L > .05) { k.fillStyle = rad(.05, .16, .5, grey(1), "rgba(255,255,255,0)"); k.globalAlpha = L; k.fillRect(-.3, -.05, .8, .5); k.globalAlpha = 1; } }
+  // skull and snout
+  const skull = [[-.5, .02], [-.5, -.24], [-.34, -.42], [-.12, -.44], [.04, -.33], [.24, -.235], [.44, -.2], [.57, -.235], [.68, -.17], [.72, -.04], [.63, .035], [.4, .035], [.14, .075], [-.1, .13], [-.3, .2]];
+  const sg = k.createLinearGradient(-.1, -.46, .1, .2); sg.addColorStop(0, grey(.84)); sg.addColorStop(.42, grey(.5)); sg.addColorStop(1, grey(.2 + .6*L)); shape(skull, sg);
+  k.save(); k.beginPath(); shape(skull, null); k.clip(); scales(-.55, -.45, .2, .2, .088, .5); scales(.2, -.2, .7, .03, .062, .34); k.restore();
+  shape([[-.3, -.33], [-.1, -.37], [.1, -.23], [.17, -.155], [.03, -.175], [-.16, -.25]], grey(.95));                     // brow
+  shape([[-.46, .12], [-.3, -.02], [-.12, .0], [-.02, .08], [-.2, .13]], null, grey(.72), .022);                          // cheek
+  for (const [x, y, s] of [[-.42, .14, .2], [-.46, .0, .24], [-.48, -.14, .2]]) shape([[x + .06, y - .04], [x - s, y - s*.28 + bob*2], [x + .04, y + .05]], grey(.7));  // frill
+  for (let i = 0; i < 7; i++) { const x = .08 + i*.083, big = i === 6 || i === 3; shape([[x, .045], [x + .028, .14 + big*.05], [x + .055, .04]], grey(1)); }
+  // eye
+  const lx = (M.seen > now - 3 ? clamp(M.x) - .5 : Math.sin(t*.9)*.4)*.03; k.fillStyle = rad(-.02, -.12, .26, `rgba(255,255,255,${.4 + .3*breath})`, "rgba(255,255,255,0)"); k.fillRect(-.3, -.4, .6, .6);
+  k.save(); k.translate(-.02, -.118); k.rotate(.42); k.fillStyle = "#000"; k.beginPath(); k.ellipse(0, 0, .108, .066, 0, 0, 7); k.fill(); k.fillStyle = grey(1); k.beginPath(); k.ellipse(0, 0, .088, .05*(1 - blink), 0, 0, 7); k.fill(); k.fillStyle = "#000"; k.beginPath(); k.ellipse(lx, 0, .015 + .012*(1 - L), .05*(1 - blink), -.42, 0, 7); k.fill(); k.restore();
+  k.fillStyle = "#000"; k.beginPath(); k.ellipse(.575, -.12, .042, .022, -.5, 0, 7); k.fill(); if (L > .1) { k.fillStyle = grey(L); k.beginPath(); k.ellipse(.575, -.12, .03, .013, -.5, 0, 7); k.fill(); }
+  // near horns
+  curve(bez([-.33, -.36], [-.72, -.46], [-1.0, -.92], 20), .15, .86); curve(bez([-.42, -.24], [-.72, -.24], [-.92, -.46], 16), .085, .7);
+  k.restore();
+}
+function draw(t) {
+  const u = now - said; if (u < 5.2) breathe(u); else { jaw = .02 + .02*Math.sin(t*1.6); heat = 0; tilt = Math.sin(t*.8)*.03; }
+  halo(WW*(.5 + .16*heat), HH*.5, U*(.55 + .4*heat), "#ff7a1a", .13 + .34*heat);
+  scene(() => beast(t));
+  const px = (x, y) => [x*U/2 + WW/2, y*U/2 + HH/2];
+  if (heat < .1 && Math.random() < .5) fire.push({ x: .56 + Math.random()*.02, y: -.05, vx: .16 + Math.random()*.12, vy: -.2 - Math.random()*.15, age: 0, life: 1.3, smoke: 1 });
+  if (Math.random() < .35) fire.push({ x: (Math.random() - .5)*2.2, y: .85, vx: .05, vy: -.3 - Math.random()*.3, age: 0, life: 3, smoke: 1 });
+  fire = fire.filter(p => (p.age += 1/60) < p.life);
+  for (const p of fire) { const q = p.age/p.life; p.vx *= .982; p.vy = p.vy*.982 - (p.smoke ? 0 : .025); p.x += p.vx/60 + (noise(p.y*5, t*3) - .5)*.01; p.y += p.vy/60; const [X, Y] = px(p.x, p.y); if (p.smoke) { put(":", X, Y, .32*(1 - q)); continue; } for (let j = 0; j < 3; j++) put("@&%*+:"[Math.min(5, q*6 | 0)], X + (hash(p.life*99, j) - .5)*cw*(3 + q*9), Y + (hash(j, p.life*77) - .5)*ch*(2 + q*6), 1.05 - q*.85); }
+  // the word it hears gets burned
+  if (u < 2.4 && u > .1) { const [X, Y] = px(.74, .28), burn = clamp((u - .7)*1.6); [...word.toUpperCase()].forEach((c, i) => { for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) if (hash(i*9 + x, y) > burn) put(c, X + (i*4 + x - word.length*2)*cw, Y + (y - 1)*ch - burn*20*hash(x, i), .55 + burn*.5); }); }
+  flush(.2);
+  hud("DRAGON.JS", heat > .1 ? "BURNING IT" : u < .5 ? "INHALING" : "WATCHING YOU", `${Math.round(38 + heat*(1160 + Math.sin(t*9)*30))}°C`, u > .7 && u < 99 ? `${word.toUpperCase().replace(/[<&]/g, "")}S LEFT: 0` : "BUGS LEFT: 1");
+}
+</script>
+</body>
+</html>

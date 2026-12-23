@@ -71,6 +71,7 @@ Saw a drop in a video? Its number is the folder.
 | 62 | [🏔️ Ridge](62-ridge) | login screen: your fingerprint turns into mountains at sunrise |
 | 63 | [❤️‍🔥 heart.js](63-heart-js) | 3D heart made of letters that loses control when you type a name |
 | 64 | [🔢 Four Digits](64-four-digits) | A code screen where the four digits bounce, melt together and unlock the app. |
+| 65 | [🐉 dragon.js](65-dragon-js) | A dragon made of letters that hears the word "bug" and burns it. |
 
 ## How to use a drop
 1. Open its folder → download `index.html`
