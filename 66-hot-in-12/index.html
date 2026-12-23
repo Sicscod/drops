@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hot in 12</title>
+<meta name="description" content="A food order button that turns into a road, and a scooter that brings the burger to your door. One HTML file, no libraries. Free code by @sicscod.drops">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700;800&display=block">
+<style>
+html,body{margin:0;height:100%;background:#ffe3b0;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.credit{position:fixed;left:0;right:0;bottom:7px;text-align:center;font:500 10.5px system-ui,sans-serif;color:#a98a55}.credit a{color:inherit}
+.pre{position:absolute;visibility:hidden}
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="A food order button that turns into a road, and a scooter that brings the burger to your door."></canvas>
+<div class="credit">free code by <a href="https://www.instagram.com/sicscod.drops/" target="_blank" rel="noopener">@sicscod.drops</a></div>
+<span class="pre" style="font:600 20px Bricolage Grotesque">a</span><span class="pre" style="font:800 20px Bricolage Grotesque">a</span><span class="pre" style="font:500 20px Bricolage Grotesque">a</span>
+<script>
+// ===== Hot in 12 · free code by @sicscod.drops =====
+const Q = new URLSearchParams(location.search);
+const CONFIG = {
+  font: "Bricolage Grotesque", back: "#ffe3b0",
+  name: Q.get("name") || "Delly",
+  price: "$12", minutes: 12,
+  sky: ["#ffe3b0", "#ff9e6d", "#3a2a63"],
+};
+
+// the button becomes the road
+function deliver(t) {
+  const road = ease(t, .15, .9);
+  const jump = ease(t, .5, 1.25);
+  const ride = ease(t, 1.5, 6.1);
+  const stop = spring(t - 5.9, 10, 5);
+
+  sky(ride);
+  city(ride * 2600);
+  street(lerp(326, 900, road), lerp(64, 250, road));
+
+  const bump = Math.abs(Math.sin(t*13))*3*(1 - stop);
+  scooter(lerp(-190, 150, ease(t, .7, 1.4)), 640 - bump, ride);
+  burger(lerp(195, 98, jump),
+    lerp(330, 556, jump) - Math.sin(jump*Math.PI)*170,
+    lerp(1, .2, jump), t);
+
+  minutes(Math.ceil(CONFIG.minutes*(1 - ride)), t);
+  door(t - 6.2);
+}
+
+// ---------- tiny canvas kit ----------
+const W = 390, H = 844, cv = document.getElementById("c"), g = cv.getContext("2d");
+const clamp = x => x < 0 ? 0 : x > 1 ? 1 : x, lerp = (a, b, k) => a + (b - a)*k;
+const smooth = x => (x = clamp(x), x < .5 ? 4*x*x*x : 1 - Math.pow(-2*x + 2, 3)/2);
+const ease = (t, a, b) => smooth((t - a)/(b - a)), out = x => 1 - Math.pow(1 - clamp(x), 3);
+const spring = (t, f = 9, d = 7) => t <= 0 ? 0 : 1 - Math.exp(-d*t)*Math.cos(f*t);
+const rnd = i => { const s = Math.sin(i*127.1 + 11.7)*43758.5453; return s - Math.floor(s); };
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const blend = (a, b, k) => { a = hex(a); b = hex(b); return "#" + a.map((v, i) => Math.round(lerp(v, b[i], clamp(k))).toString(16).padStart(2, "0")).join(""); };
+function box(x, y, w, h, r, fill, line, lw = 1.5) { g.beginPath(); g.roundRect(x, y, Math.max(0, w), Math.max(0, h), Math.max(0, Math.min(r, w/2, h/2))); if (fill) { g.fillStyle = fill; g.fill(); } if (line) { g.strokeStyle = line; g.lineWidth = lw; g.stroke(); } }
+function dot(x, y, r, fill) { g.beginPath(); g.arc(x, y, Math.max(0, r), 0, 7); g.fillStyle = fill; g.fill(); }
+function text(s, x, y, size, weight, fill, align = "left", face = CONFIG.font) { g.font = `${weight} ${size}px "${face}", system-ui, sans-serif`; g.textAlign = align; g.textBaseline = "alphabetic"; g.fillStyle = fill; g.fillText(s, x, y); }
+function path(pts, color, w, upto = 1) { g.strokeStyle = color; g.lineWidth = w; g.lineCap = g.lineJoin = "round"; g.beginPath(); let len = 0, seg = []; for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1]); seg.push(d); len += d; } let left = len*clamp(upto); if (left <= 0) return; g.moveTo(...pts[0]); for (let i = 1; i < pts.length && left > 0; i++) { const k = Math.min(1, left/seg[i-1]); g.lineTo(lerp(pts[i-1][0], pts[i][0], k), lerp(pts[i-1][1], pts[i][1], k)); left -= seg[i-1]; } g.stroke(); }
+const check = (x, y, s, color, w, k) => path([[x - s*.5, y + s*.02], [x - s*.14, y + s*.38], [x + s*.54, y - s*.36]], color, w, k);
+function at(x, y, scale, rot, fn, alpha = 1) { if (alpha <= 0) return; g.save(); g.globalAlpha *= clamp(alpha); g.translate(x, y); g.rotate(rot); g.scale(scale, scale); fn(); g.restore(); }
+function shade(blur, y, color, fn) { g.save(); g.shadowBlur = blur*DPR*S; g.shadowOffsetY = y*DPR*S; g.shadowColor = color; fn(); g.restore(); }
+let DPR = 2, S = 1, OX = 0, OY = 0, now = 0, hits = [];
+const M = { x: 0, y: 0, down: false };
+const hit = (x, y, w, h, fn) => hits.push([x, y, w, h, fn]);
+const over = (x, y, w, h) => M.x >= x && M.x <= x + w && M.y >= y && M.y <= y + h;
+function size() { DPR = Math.min(3, Math.max(2, devicePixelRatio || 1)); cv.width = innerWidth*DPR; cv.height = innerHeight*DPR; S = Math.min(innerWidth/W, innerHeight/H); OX = (innerWidth - W*S)/2; OY = (innerHeight - H*S)/2; }
+addEventListener("resize", size); size();
+const place = e => { M.x = (e.clientX - OX)/S; M.y = (e.clientY - OY)/S; };
+cv.addEventListener("pointermove", e => { place(e); window.onDrag && M.down && onDrag(M.x, M.y); });
+cv.addEventListener("pointerdown", e => { place(e); M.down = true; window.onDrag && onDrag(M.x, M.y, true); });
+addEventListener("pointerup", e => { place(e); if (M.down) { M.down = false; window.onDrop && onDrop(M.x, M.y); for (const [x, y, w, h, fn] of [...hits].reverse()) if (over(x, y, w, h)) { fn(); break; } } });
+function frame() {
+  now = performance.now()/1000; hits = [];
+  g.setTransform(DPR, 0, 0, DPR, 0, 0); g.globalAlpha = 1; g.fillStyle = CONFIG.back; g.fillRect(0, 0, innerWidth, innerHeight);
+  g.translate(OX, OY); g.scale(S, S); g.save(); g.beginPath(); g.roundRect(0, 0, W, H + 2, innerWidth > innerHeight ? 44 : 0); g.clip();
+  draw(now); g.restore(); cv.style.cursor = hits.some(h => over(...h)) ? "pointer" : "default";
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+let t0 = -99, on = false;
+const INK = "#2a1608";
+function poly(p, c) { g.fillStyle = c; g.beginPath(); p.forEach((q, i) => i ? g.lineTo(...q) : g.moveTo(...q)); g.fill(); }
+function sky(k) { const c = k < .5 ? blend(CONFIG.sky[0], CONFIG.sky[1], k*2) : blend(CONFIG.sky[1], CONFIG.sky[2], k*2 - 1); g.fillStyle = c; g.fillRect(0, 0, W, H);
+  const y = lerp(300, 640, k); dot(290, y, 54, blend("#fff6df", "#ff6a3d", k*1.6)); for (let i = 0; i < 40; i++) { g.globalAlpha = clamp(k*3 - 2)*(.4 + .6*Math.sin(now*2 + i)**2); dot(rnd(i)*W, rnd(i + 60)*330, 1.4, "#fff"); } g.globalAlpha = 1; }
+function city(d) {
+  const k = clamp(d/2600), show = ease(now - t0, .5, 1.4), lit = clamp(k*3 - 1.5);
+  for (const [sp, h0, c0, c1, w, sd] of [[.22, 150, "#ffc98a", "#4b3a7d", 74, 3], [.55, 96, "#f59b62", "#2c2052", 96, 9]]) { const off = d*sp; for (let i = Math.floor(off/w) - 1; i*w - off < W + w; i++) { const h = (h0 + rnd(i + sd)*150)*show, x = i*w - off, c = blend(c0, c1, k*1.3); if (h < 2) continue; box(x, 618 - h, w - 6, h + 10, 6, c);
+      for (let a = 0; a < 3; a++) for (let b = 0; b < 6; b++) if (24 + b*32 < h - 14) { g.globalAlpha = rnd(i*31 + a*7 + b + sd) < .55 ? .25 + lit*.75 : .18; box(x + 12 + a*(w - 26)/3, 618 - h + 18 + b*32, 11, 16, 2, lit ? "#ffd76a" : "#fff1d2"); g.globalAlpha = 1; } } }
+  for (let i = Math.floor(d/210) - 1; i*210 - d < W + 80; i++) { const x = i*210 - d + 60, s = show; at(x, 640, s, 0, () => { box(-4, -50, 8, 52, 2, blend("#8a4b24", "#1b1238", k)); dot(0, -74, 32, blend("#6fae4f", "#23315a", k)); dot(-19, -56, 21, blend("#5d9c41", "#1d294d", k)); }); }
+}
+function street(w, h) { const k = ease(now - t0, .15, .9); box(195 - w/2, lerp(710, 636, k), w, h, lerp(32, 0, k), blend("#2a1608", "#241a3f", k)); if (k > .9) { const off = (ease(now - t0, 1.5, 6.1)*2600) % 90; for (let i = -1; i < 6; i++) box(i*90 - off, 716, 46, 6, 3, "#6d5f93"); box(0, 636, W, 5, 0, "#4a3d70"); } }
+function wheel(x, y, r, a) { dot(x, y, r, "#140c22"); dot(x, y, r*.62, "#d9d3e8"); at(x, y, 1, a, () => { g.strokeStyle = "#140c22"; g.lineWidth = 2; for (let i = 0; i < 3; i++) { g.rotate(Math.PI/3); g.beginPath(); g.moveTo(-r*.6, 0); g.lineTo(r*.6, 0); g.stroke(); } }); }
+function scooter(x, y, ride) {
+  const v = now - t0 > 1.6 && now - t0 < 5.8 ? 1 : 0, a = ride*2600/26;
+  if (v) for (let i = 0; i < 6; i++) { const p = (now*1.6 + i/6) % 1; g.globalAlpha = (1 - p)*.35; dot(x - 74 - p*90, y + 34 - p*16, 5 + p*13, "#fff"); path([[x - 120 - i*24 - p*40, y - 96 + i*22], [x - 92 - i*24 - p*40, y - 96 + i*22]], "#fff", 3); g.globalAlpha = 1; }
+  g.globalAlpha = clamp(ride*4 - 1.6); const lg = g.createLinearGradient(x + 70, 0, x + 260, 0); lg.addColorStop(0, "rgba(255,226,140,.75)"); lg.addColorStop(1, "rgba(255,226,140,0)"); poly([[x + 66, y - 24], [x + 270, y - 60], [x + 270, y + 52]], lg); g.globalAlpha = 1;
+  wheel(x - 48, y + 30, 25, a); wheel(x + 60, y + 30, 25, a);
+  g.fillStyle = "#ff4b2b"; g.beginPath(); g.moveTo(x - 82, y + 4); g.quadraticCurveTo(x - 74, y - 34, x - 34, y - 34); g.lineTo(x - 4, y - 34); g.quadraticCurveTo(x + 6, y + 10, x + 26, y + 12); g.lineTo(x + 40, y - 48); g.quadraticCurveTo(x + 62, y - 50, x + 66, y - 26); g.lineTo(x + 58, y + 20); g.quadraticCurveTo(x + 48, y + 34, x + 28, y + 34); g.lineTo(x - 14, y + 34); g.quadraticCurveTo(x - 30, y + 2, x - 82, y + 4); g.fill();
+  box(x - 40, y - 44, 44, 13, 6, INK); path([[x + 46, y - 46], [x + 40, y - 84], [x + 24, y - 90]], INK, 6); dot(x + 62, y - 36, 8, "#ffe28c");
+  // rider
+  path([[x - 12, y - 48], [x + 20, y - 40], [x + 14, y + 6]], "#33407c", 17); box(x + 4, y + 2, 28, 11, 5, "#fff"); path([[x - 12, y - 50], [x - 4, y - 100]], "#ffb800", 30); path([[x - 2, y - 98], [x + 14, y - 72], [x + 30, y - 88]], "#e89f00", 12); dot(x + 31, y - 89, 7, "#ffcfa3");
+  dot(x + 6, y - 132, 20, "#ffcfa3"); g.fillStyle = "#ff4b2b"; g.beginPath(); g.arc(x + 4, y - 135, 25, Math.PI*.86, Math.PI*2.02); g.fill(); box(x + 10, y - 142, 23, 8, 4, "#fff3dc"); dot(x + 16, y - 128, 2.4, INK);
+  // box for the food
+  const lid = ease(now - t0, .9, 1.1)*(1 - ease(now - t0, 1.25, 1.45)) + ease(now - t0, 6.5, 6.8); box(x - 92, y - 108, 62, 62, 9, "#fff3dc"); box(x - 92, y - 86, 62, 15, 0, "#ff4b2b"); at(x - 92, y - 108, 1, -lid*1.7, () => box(-2, -8, 66, 14, 6, "#ff4b2b"));
+}
+function burger(x, y, s, t) {
+  if (t > 1.32) return; const sq = Math.sin(ease(t, 0, .45)*Math.PI), idle = Math.sin(now*2.2), L = i => i*(-3 + sq*13 + idle*1.4*(t < 0));
+  at(x, y, s, ease(t, .5, 1.25)*-6.28, () => {
+    if (t < 0) { g.globalAlpha *= .18; g.fillStyle = "#7a3d00"; g.beginPath(); g.ellipse(0, 128, 108 + idle*4, 13, 0, 0, 7); g.fill(); g.globalAlpha /= .18; }
+    box(-104, 62 - L(-1), 208, 48, 22, "#e08a2c"); box(-104, 62 - L(-1), 208, 14, 7, "#f3ab4d");
+    box(-112, 34 - L(0), 224, 34, 17, "#6b2f16"); for (let i = 0; i < 9; i++) dot(-92 + i*23, 51 - L(0) + (i % 2)*5, 4, "#4d1f0d");
+    const c = 24 - L(1); poly([[-114, c], [114, c], [80, c + 14], [52, c + 34], [26, c + 14], [-30, c + 13], [-60, c + 28], [-86, c + 13]], "#ffc21a");
+    box(-100, 6 - L(2), 200, 19, 9, "#e8402a"); dot(-60, 15 - L(2), 5, "#ff8a6b"); dot(4, 15 - L(2), 5, "#ff8a6b"); dot(62, 15 - L(2), 5, "#ff8a6b");
+    g.fillStyle = "#6cbf3b"; g.beginPath(); const l = -2 - L(3); g.moveTo(-118, l); for (let i = 0; i <= 12; i++) g.quadraticCurveTo(-118 + i*19.6 - 9, l + 27, -118 + i*19.6, l + 7); g.lineTo(118, l - 6); g.lineTo(-118, l - 6); g.fill();
+    const b = -4 - L(4); g.fillStyle = "#e8953a"; g.beginPath(); g.moveTo(-108, b); g.bezierCurveTo(-108, b - 108, 108, b - 108, 108, b); g.quadraticCurveTo(108, b + 10, 98, b + 10); g.lineTo(-98, b + 10); g.quadraticCurveTo(-108, b + 10, -108, b); g.fill();
+    g.fillStyle = "rgba(255,226,170,.5)"; g.beginPath(); g.ellipse(-34, b - 56, 42, 13, -.32, 0, 7); g.fill(); for (let i = 0; i < 13; i++) at(-74 + i*12.4, b - 30 - Math.sin(i*2.3)*13 - 26*Math.sin((i + .5)/13*Math.PI), 1, i, () => box(-4, -2.4, 8, 4.8, 2.4, "#fff0cf"));
+  });
+}
+function minutes(n, t) {
+  const a = ease(t, 1.3, 1.7)*(1 - ease(t, 6.1, 6.4)); if (a <= 0) return; g.globalAlpha = a; const k = ease(t, 1.5, 6.1), c = blend("#2a1608", "#fff3dc", k*2.4 - .5);
+  text(String(n), 195, 262, 148, 800, c, "center"); text(n === 1 ? "minute away" : "minutes away", 195, 300, 21, 600, c, "center"); g.globalAlpha = 1;
+}
+function door(t) {
+  if (t < -.1) return; const x = lerp(520, 306, spring(t + .1, 7, 7)), o = ease(t, .45, .85);
+  box(x - 72, 390, 190, 250, 4, "#5a4793"); poly([[x - 92, 394], [x + 22, 316], [x + 136, 394]], "#ff6a3d"); box(x - 36, 470, 86, 170, [8], "#ffd76a"); g.fillStyle = "rgba(255,215,106,.25)"; if (o) poly([[x - 36, 640], [x + 50, 640], [x + 30, 700], [x - 150, 700]], "rgba(255,215,106,.3)");
+  if (o > .2) at(x + 7, 640, 1, 0, () => { box(-22, -86, 44, 88, 18, "#ff4b2b"); dot(0, -108, 22, "#ffcfa3"); g.fillStyle = "#3a1c10"; g.beginPath(); g.arc(0, -112, 24, Math.PI, 0); g.fill(); box(-24, -114, 9, 36, 4, "#3a1c10"); box(15, -114, 9, 36, 4, "#3a1c10"); dot(-8, -106, 2.2, INK); dot(8, -106, 2.2, INK); g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); g.arc(0, -102, 6, .3, 2.8); g.stroke(); path([[-18, -70], [-34, -84 - Math.sin(now*12)*9]], "#ffcfa3", 9); }, o*2);
+  g.save(); g.translate(x - 36, 470); g.scale(1 - o*.86, 1); box(0, 0, 86, 170, 6, "#2c2052"); dot(72, 92, 4, "#ffd76a"); g.restore();
+  const p = spring(t - .8, 8, 6); if (t > .8) { at(195, 214, p, 0, () => { dot(0, 0, 48, "#38c172"); check(0, 0, 44, "#fff", 8, ease(t, .95, 1.25)); }); at(195, 214 + 98 + (1 - p)*30, 1, 0, () => { text(`Enjoy, ${CONFIG.name}!`, 0, 0, 40, 800, "#fff3dc", "center"); }, p);
+    for (let i = 0; i < 9; i++) { const u = t - .95 - i*.13; if (u > 0 && u < 1.9) at(x + 7 - 20 + Math.sin(u*3 + i)*18 - i*3, 500 - u*120, (.5 + rnd(i)*.7)*spring(u, 9, 7), 0, () => { g.fillStyle = "#ff5f7e"; g.beginPath(); g.moveTo(0, 8); g.bezierCurveTo(-22, -8, -8, -22, 0, -9); g.bezierCurveTo(8, -22, 22, -8, 0, 8); g.fill(); }, 1.9 - u); } }
+  if (t > 3) hit(0, 0, W, H, () => { t0 = -99; on = false; });
+}
+function menu(t) {
+  const a = 1 - ease(t, 0, .35); if (a <= 0) return; g.globalAlpha = a;
+  text("Smash burger", 195, 128, 45, 800, INK, "center"); text(`Double cheese, for ${CONFIG.name}`, 195, 160, 17.5, 500, "#96652f", "center");
+  ["Hot", "4.9", "12 min"].forEach((s, i) => { const x = 60 + i*92; box(x, 522, 86, 42, 21, i ? "#fff3dc" : "#ff4b2b"); text(s, x + 43, 549, 16.5, 600, i ? INK : "#fff", "center"); });
+  text("Total", 36, 646, 17.5, 500, "#96652f"); text(CONFIG.price, 354, 651, 36, 800, INK, "right"); g.globalAlpha = 1;
+}
+function draw(t) {
+  const u = on ? now - t0 : -1;
+  if (u < 0) { g.fillStyle = CONFIG.sky[0]; g.fillRect(0, 0, W, H); dot(195, 330, 172, "#ffd283"); const o = over(32, 710, 326, 64); menu(-1); burger(195, 330, 1, -1); box(32, 710, 326, 64, 32, o ? "#46260f" : INK); text("Order now", 195, 749, 21, 700, "#fff3dc", "center"); hit(32, 710, 326, 64, () => { on = true; t0 = now; }); return; }
+  deliver(u); menu(u); if (u < .2) text("Order now", 195, 749, 21, 700, `rgba(255,243,220,${1 - u*5})`, "center");
+}
+</script>
+</body>
+</html>
