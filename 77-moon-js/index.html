@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>moon.js</title>
+<meta name="description" content="A full moon rises over a sea of letters and writes a name on the water. One HTML file, no libraries. Free code by @sicscod.drops">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&display=block">
+<style>
+html,body{margin:0;height:100%;background:#020208;overflow:hidden;font-family:"JetBrains Mono",ui-monospace,monospace;color:#b7b2ff}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hud{position:fixed;font-weight:700;font-size:12px;line-height:1.5;letter-spacing:.04em;white-space:pre;pointer-events:none}
+#tl{left:16px;top:12px}#tr{right:16px;top:12px;text-align:right}.hud b{color:#f6f4ff}
+form{position:fixed;left:0;right:0;bottom:32px;margin:0;display:flex;justify-content:center;font-weight:700;font-size:19px;text-shadow:0 0 8px #020208,0 0 8px #020208}
+input{font:inherit;color:#fff;background:none;border:0;outline:0;padding:0;width:0;caret-color:transparent}
+#caret{width:11px;height:23px;background:#b7b2ff;display:inline-block;margin-left:1px}
+.credit{position:fixed;left:0;right:0;bottom:9px;text-align:center;font-size:10.5px;opacity:.5}.credit a{color:inherit}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="A full moon rises over a sea of letters and writes a name on the water."></canvas>
+<div class="hud" id="tl"></div><div class="hud" id="tr"></div>
+<form id="f"><span>moon.rise("</span><input id="who" maxlength="14" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Type and press enter"><i id="caret"></i><span>")</span></form>
+<div class="credit">free code by <a href="https://www.instagram.com/sicscod.drops/" target="_blank" rel="noopener">@sicscod.drops</a></div>
+<script>
+// ===== moon.js · free code by @sicscod.drops =====
+const Q = new URLSearchParams(location.search);
+const CONFIG = {
+  back: "#020208", chars: "=+*%#&@", density: 134,
+  ramp: ["#0b0a26", "#23205c", "#4d48a8", "#b7b2ff", "#ebe8ff", "#ffffff"],
+  horizon: .13, moon: .37,
+};
+
+// moonlight breaks into pieces on the waves
+function sea(x, y, t, up) {
+  const depth = (y - CONFIG.horizon) + .02;
+  const z = .16/depth;                         // far = small waves
+  const swell = Math.sin(z*26 + t*1.5 + Math.sin(x*z*3 + t*.6)*1.3);
+  const chop = noise(x*z*13 + t*.9, z*42 + t*1.7);
+
+  const road = .07 + depth*.42 + .05*swell;    // the path of light
+  const path = Math.exp(-Math.pow(x/road, 2));
+  const glint = smooth((chop + swell*.17 - .42)*4.2);
+
+  return path*glint*up*1.15 + glint*.13 + .04 + swell*.02;
+}
+
+// ---------- letters on a grid ----------
+const cv = document.getElementById("c"), g = cv.getContext("2d");
+const clamp = x => x < 0 ? 0 : x > 1 ? 1 : x, lerp = (a, b, k) => a + (b - a)*k, smooth = x => (x = clamp(x), x*x*(3 - 2*x));
+const ease = (t, a, b) => smooth((t - a)/(b - a));
+const hash = (x, y = 0) => { const s = Math.sin(x*127.1 + y*311.7)*43758.5453; return s - Math.floor(s); };
+function noise(x, y) { const i = Math.floor(x), j = Math.floor(y), u = smooth(x - i), v = smooth(y - j); return lerp(lerp(hash(i, j), hash(i + 1, j), u), lerp(hash(i, j + 1), hash(i + 1, j + 1), u), v); }
+const fbm = (x, y) => noise(x, y)*.5 + noise(x*2.1 + 5, y*2.1)*.27 + noise(x*4.3, y*4.3 + 9)*.15 + noise(x*8.7, y*8.7)*.08;
+const RGB = CONFIG.ramp.map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+const LUT = Array.from({ length: 64 }, (_, i) => { const v = i/63*(RGB.length - 1), k = Math.min(RGB.length - 2, v | 0); return `rgb(${RGB[k].map((c, j) => Math.round(lerp(c, RGB[k + 1][j], v - k)))})`; });
+let DPR = 1, WW, HH, cw, ch, cols, rows, now = 0, U = 1;
+const M = { x: .5, y: .5, seen: -9 };
+function size() { DPR = Math.min(2, devicePixelRatio || 1); WW = innerWidth; HH = innerHeight; cv.width = WW*DPR; cv.height = HH*DPR; U = Math.min(WW, HH*1.15); cw = +Q.get("cell") || Math.max(4.4, U/(CONFIG.density || 112)); ch = cw*1.62; cols = Math.ceil(WW/cw); rows = Math.ceil(HH/ch); }
+addEventListener("resize", size); size();
+addEventListener("pointermove", e => { M.x = e.clientX/WW; M.y = e.clientY/HH; M.seen = now; });
+let cells = Array.from({ length: 64 }, () => []);
+// put one letter: brightness 0..1, position in px
+function put(l, x, y, v) { if (v > .03) cells[Math.min(63, clamp(v)*63 | 0)].push(l, x, y); }
+// shade the whole grid: fn(x, y) in units where the short side is 2, returns brightness
+function grid(fn, chars = CONFIG.chars) { for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) { const X = (q + .5)*cw, Y = (r + .5)*ch, v = fn((X - WW/2)/U*2, (Y - HH/2)/U*2, q, r); if (v > .03) { const w = v > .26; put(w ? CONFIG.word ? (CONFIG.word + " ")[(q + r*3) % (CONFIG.word.length + 1)] : chars[Math.min(chars.length - 1, v*chars.length | 0)] : ".:-=+"[Math.min(4, v*18 | 0)], X, Y, v); } } }
+// draw with a normal canvas in greys, then turn every pixel into a letter
+const ink = document.createElement("canvas"), k = ink.getContext("2d", { willReadFrequently: true }), SS = 2;
+function scene(paint, chars = CONFIG.chars, gain = 1) {
+  if (ink.width !== cols*SS || ink.height !== rows*SS) { ink.width = cols*SS; ink.height = rows*SS; }
+  k.setTransform(1, 0, 0, 1, 0, 0); k.globalAlpha = 1; k.globalCompositeOperation = "source-over"; k.fillStyle = "#000"; k.fillRect(0, 0, ink.width, ink.height);
+  k.setTransform(SS*U/2/cw, 0, 0, SS*U/2/ch, WW/2/cw*SS, HH/2/ch*SS); k.lineCap = k.lineJoin = "round"; paint();
+  const d = k.getImageData(0, 0, ink.width, ink.height).data, w = ink.width;
+  for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) { let v = 0; for (let a = 0; a < SS; a++) for (let b = 0; b < SS; b++) v += d[((r*SS + a)*w + q*SS + b)*4]; v = v/(255*SS*SS)*gain; if (v < .035) continue; if (CONFIG.clear) v *= .22 + .78*smooth(Math.max(q*cw - CONFIG.clear, r*ch - 48)/46); v += (hash(q, r) - .5)*.05;
+    put(v > .24 ? CONFIG.word ? (CONFIG.word + " ")[(q + r*3) % (CONFIG.word.length + 1)] : chars[Math.min(chars.length - 1, v*chars.length | 0)] : ".:-=+"[Math.min(4, v*20 | 0)], (q + .5)*cw, (r + .5)*ch, v); }
+}
+// a letter as big pixels: glyph("A") -> [[x, y], ...] centred on 0
+const seen = {}; function glyph(c, h = 9) { const id = c + h; if (seen[id]) return seen[id]; const w = Math.ceil(h*.8), o = document.createElement("canvas").getContext("2d", { willReadFrequently: true }); o.canvas.width = w + 2; o.canvas.height = h + 2; o.font = `800 ${h*1.32}px "JetBrains Mono", monospace`; o.textAlign = "center"; o.textBaseline = "alphabetic"; o.fillStyle = "#fff"; o.fillText(c, w/2 + 1, h + .6); const d = o.getImageData(0, 0, w + 2, h + 2).data, p = []; for (let y = 0; y < h + 2; y++) for (let x = 0; x < w + 2; x++) if (d[(y*(w + 2) + x)*4 + 3] > 110) p.push([x - w/2 - .5, y - h/2 - .5]); return seen[id] = p; }
+const grey = v => { v = Math.round(clamp(v)*255); return `rgb(${v},${v},${v})`; };
+// smooth closed shape through points
+function shape(p, fill, line, lw = .01, open) { k.beginPath(); const n = p.length, P = i => open ? p[Math.max(0, Math.min(n - 1, i))] : p[(i + n) % n]; k.moveTo(...p[0]); for (let i = 0; i < (open ? n - 1 : n); i++) { const a = P(i - 1), b = P(i), c = P(i + 1), d = P(i + 2); k.bezierCurveTo(b[0] + (c[0] - a[0])/6, b[1] + (c[1] - a[1])/6, c[0] - (d[0] - b[0])/6, c[1] - (d[1] - b[1])/6, c[0], c[1]); } if (!open) k.closePath(); if (fill !== null) { k.fillStyle = fill; k.fill(); } if (line) { k.strokeStyle = line; k.lineWidth = lw; k.stroke(); } }
+function rad(x, y, r, a, b) { const o = k.createRadialGradient(x, y, 0, x, y, r); o.addColorStop(0, a); o.addColorStop(1, b); return o; }
+function flush(fillA = .16) {
+  g.font = `800 ${cw*1.6}px "JetBrains Mono", monospace`; g.textAlign = "center"; g.textBaseline = "middle";
+  g.globalAlpha = fillA; if (fillA) cells.forEach((k, i) => { g.fillStyle = LUT[i]; for (let j = 0; j < k.length; j += 3) g.fillRect(k[j+1] - cw/2, k[j+2] - ch/2, cw + .3, ch*.84); });
+  g.globalAlpha = 1; cells.forEach((k, i) => { g.fillStyle = LUT[i]; for (let j = 0; j < k.length; j += 3) g.fillText(k[j], k[j+1], k[j+2]); k.length = 0; });
+}
+function halo(x, y, r, color, a) { const o = g.createRadialGradient(x, y, 0, x, y, r); o.addColorStop(0, color + Math.round(clamp(a)*255).toString(16).padStart(2, "0")); o.addColorStop(1, color + "00"); g.fillStyle = o; g.fillRect(0, 0, WW, HH); }
+const hud = (a, b, c, d) => { document.getElementById("tl").innerHTML = `${a}\n<b>${b}</b>`; document.getElementById("tr").innerHTML = `<b>${c}</b>\n${d}`; };
+// the line at the bottom: type something, press enter
+const who = document.getElementById("who"), fit = () => who.style.width = who.value.length + "ch";
+who.oninput = fit; document.getElementById("f").onsubmit = e => { e.preventDefault(); run(who.value.trim()); };
+addEventListener("pointerdown", e => { window.onTap && onTap(e.clientX/WW, e.clientY/HH); setTimeout(() => who.focus({ preventScroll: true })); }); addEventListener("keydown", () => who.focus());
+const script = Q.get("type") || Q.get("name") || "";
+let auto = script ? Q.get("keys") ? Q.get("keys").split(",").map(Number) : [...script, 0].map((_, i) => 1.2 + i*.2) : null;
+function frame() {
+  now = performance.now()/1000;
+  if (auto && auto.length) { const n = auto.filter(k => now >= k).length; who.value = script.slice(0, Math.min(n, script.length)); fit(); if (n === auto.length) { auto = null; run(script); } }
+  g.setTransform(DPR, 0, 0, DPR, 0, 0); g.globalAlpha = 1; g.fillStyle = CONFIG.back; g.fillRect(0, 0, WW, HH);
+  draw(now); document.getElementById("caret").style.opacity = now % 1 < .55 ? 1 : 0;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+let t1 = -1e9, name = "", NM = null, nc = 0, nr = 0;
+function run(w) { name = w || "Delly"; t1 = now; NM = null; }
+function onTap() { run("Delly"); }
+function build() { const o = document.createElement("canvas").getContext("2d", { willReadFrequently: true }); nc = 220; nr = 60; o.canvas.width = nc; o.canvas.height = nr; o.fillStyle = "#fff"; o.textAlign = "center"; o.textBaseline = "middle"; let z = 56; o.font = `800 ${z}px "JetBrains Mono"`; z = Math.min(58, z*204/o.measureText(name.toUpperCase()).width); o.font = `800 ${z}px "JetBrains Mono"`; o.fillText(name.toUpperCase(), nc/2, nr/2 + 3); const d = o.getImageData(0, 0, nc, nr).data; NM = new Float32Array(nc*nr); for (let i = 0; i < nc*nr; i++) NM[i] = d[i*4 + 3]/255; }
+const CR = [[-.32, -.28, .2], [.18, -.42, .13], [.36, .02, .24], [-.12, .22, .3], [-.5, .22, .13], [.12, .58, .15], [.5, -.42, .09], [-.05, -.08, .08], [.42, .5, .09]];
+function moon(x, y, r, t) { const d = Math.hypot(x, y)/r; if (d > 1) return -1; const X = x/r, Y = y/r; let v = .8 + .2*Math.sqrt(1 - d*d) - (fbm(X*3 + 7, Y*3 + 3) - .45)*.55; for (const [a, b, c] of CR) { const q = Math.hypot(X - a, Y - b)/c; if (q < 1) v -= .2*(1 - q*q); else if (q < 1.25) v += .1*(1.25 - q)*4*(Y - b < 0 ? 1 : .4); } return clamp(v)*(1 - .32*smooth((d - .72)/.28)); }
+function draw(t) {
+  const u = t - t1, on = u >= 0 && u < 1e6, up = on ? ease(u, .1, 3.6) : 0, wr = on ? ease(u, 3.2, 5.2) : 0; if (on && !NM) build();
+  const my = lerp(CONFIG.horizon + CONFIG.moon*1.12, -.44, up), R = CONFIG.moon, mx = 0, H0 = CONFIG.horizon, X0 = WW/2, Y0 = HH/2;
+  halo(X0, Y0 + my*U/2, U*(.5 + .25*up), "#8d86ff", .1 + .36*up); halo(X0, Y0 + H0*U/2, U*.8, "#5a50d8", .1 + .1*up);
+  grid((x, y, q, r) => {
+    if (y < H0) {
+      const m = moon(x - mx, y - my, R, t), c = clamp((fbm(x*1.5 + t*.07, y*5.2 + 3) - .5)*3.4)*Math.exp(-Math.pow((y + .02)/.27, 2)); if (m >= 0) return lerp(m, .28, c*.9);
+      const d = Math.hypot(x - mx, y - my) - R, g1 = Math.exp(-d*5.5)*.34*clamp(up*2 + .15); let v = c*(.12 + .4*Math.exp(-d*2.2)*(.3 + up)) + g1; const s = hash(q, r); if (s > .991) v = Math.max(v, (.25 + .75*hash(r, q))*(.35 + .65*Math.abs(Math.sin(t*1.3 + s*9e3)))); return v; }
+    let v = sea(x, y, t, .12 + .88*up);
+    if (wr && NM) { const p = (y - H0 - .07)/.4; if (p > 0 && p < 1) { const w = lerp(.78, 1.05, p), sx = x + Math.sin(y*38 + t*2.2)*.012 + Math.sin(y*90 - t*3)*.005, a = (sx/w*.5 + .5)*nc | 0, b = p*nr | 0, n = a >= 0 && a < nc ? NM[b*nc + a] : 0, on2 = smooth(wr*2.4 - (x + 1)*.6); v = lerp(v, n ? .93 + .07*Math.sin(t*4 + x*9) : v*.42, on2*(n ? 1 : .9)); } }
+    return v; });
+  // a small boat under the moon
+  const bx = -.74 + Math.sin(t*.16)*.06 + t*.01, by = H0 + .012 + Math.sin(t*1.3)*.006, P = (x, y, v, c = "#") => put(c, x*U/2 + X0, y*U/2 + Y0, v); for (let i = -9; i <= 9; i++) for (let j = 0; j < 3; j++) if (Math.abs(i) < 9 - j*2) P(bx + i*.0125, by + j*.02, .55); for (let j = 1; j < 13; j++) for (let i = 0; i < 8*(1 - j/13); i++) P(bx + .008 + i*.0125, by - .015 - j*.02, .3 + .5*up); for (let j = 0; j < 14; j++) P(bx - .006, by - j*.02, .6, "|");
+  // birds, then a falling star
+  for (let i = 0; i < 5; i++) { const x = -1.3 + ((t*.085 + i*.05) % 2.8) + (i % 2)*.03, y = -.62 + i*.045 + Math.sin(t + i)*.02, f = Math.sin(t*6 + i)*.022; for (let s = -3; s <= 3; s++) P(x + s*.012, y - Math.abs(s)*f*.5, .5*up, s ? "-" : "v"); }
+  if (on && u > 5.6 && u < 6.6) { const q = u - 5.6; for (let i = 0; i < 46; i++) { const z = q*1.9 - i*.012; if (z > 0) P(.95 - z*.95, -.98 + z*.42, (1 - i/46)*(1 - q*.7), "*"); } }
+  flush(.17);
+  hud("MOON.JS", !on ? "WAITING" : up < 1 ? "RISING" : "FULL MOON", `${(384400 - Math.round(up*21300)).toLocaleString("en-US")} KM`, wr > .9 ? `SHINING FOR ${name.toUpperCase().replace(/[<&]/g, "")}` : "TIDE: CALM");
+}
+</script>
+</body>
+</html>
