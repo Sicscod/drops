@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>jellyfish.js</title>
+<meta name="description" content="A glowing jellyfish made of letters that lights up the deep sea when you ask it to. One HTML file, no libraries. Free code by @sicscod.drops">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&display=block">
+<style>
+html,body{margin:0;height:100%;background:#01040b;overflow:hidden;font-family:"JetBrains Mono",ui-monospace,monospace;color:#4fd8ff}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hud{position:fixed;font-weight:700;font-size:12px;line-height:1.5;letter-spacing:.04em;white-space:pre;pointer-events:none}
+#tl{left:16px;top:12px}#tr{right:16px;top:12px;text-align:right}.hud b{color:#e6fbff}
+form{position:fixed;left:0;right:0;bottom:32px;margin:0;display:flex;justify-content:center;font-weight:700;font-size:19px;text-shadow:0 0 8px #01040b,0 0 8px #01040b}
+input{font:inherit;color:#fff;background:none;border:0;outline:0;padding:0;width:0;caret-color:transparent}
+#caret{width:11px;height:23px;background:#4fd8ff;display:inline-block;margin-left:1px}
+.credit{position:fixed;left:0;right:0;bottom:9px;text-align:center;font-size:10.5px;opacity:.5}.credit a{color:inherit}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="A glowing jellyfish made of letters that lights up the deep sea when you ask it to."></canvas>
+<div class="hud" id="tl"></div><div class="hud" id="tr"></div>
+<form id="f"><span>jelly.say("</span><input id="who" maxlength="14" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Type and press enter"><i id="caret"></i><span>")</span></form>
+<div class="credit">free code by <a href="https://www.instagram.com/sicscod.drops/" target="_blank" rel="noopener">@sicscod.drops</a></div>
+<script>
+// ===== jellyfish.js · free code by @sicscod.drops =====
+const Q = new URLSearchParams(location.search);
+const CONFIG = {
+  back: "#01040b", chars: "=+*%#&@", density: 138,
+  ramp: ["#03142c", "#07386b", "#0f7cc4", "#4fd8ff", "#b5f2ff", "#ffffff"],
+  arms: 6, tails: 17,
+};
+
+// squeeze, glide, squeeze, glide
+function swim(j, t) {
+  const p = (t*j.pace + j.phase) % 1;
+  const push = p < .32 ? smooth(p/.32) : 1 - smooth((p - .32)/.68);
+
+  const wide = j.size*(1 - push*.26);
+  const tall = j.size*(.8 + push*.26);
+  const lift = Math.sin(p*6.283 - 1)*j.size*.12;
+
+  for (let i = 0; i < CONFIG.tails; i++) {
+    const x = (i/(CONFIG.tails - 1)*2 - 1)*wide*.86;
+    tail(j, x, lift, t, i);
+  }
+  for (let i = 0; i < CONFIG.arms; i++)
+    ribbon(j, (i/(CONFIG.arms - 1) - .5)*wide*.8, lift, t, i);
+
+  bell(j, wide, tall, lift, push);
+}
+
+// ---------- letters on a grid ----------
+const cv = document.getElementById("c"), g = cv.getContext("2d");
+const clamp = x => x < 0 ? 0 : x > 1 ? 1 : x, lerp = (a, b, k) => a + (b - a)*k, smooth = x => (x = clamp(x), x*x*(3 - 2*x));
+const ease = (t, a, b) => smooth((t - a)/(b - a));
+const hash = (x, y = 0) => { const s = Math.sin(x*127.1 + y*311.7)*43758.5453; return s - Math.floor(s); };
+function noise(x, y) { const i = Math.floor(x), j = Math.floor(y), u = smooth(x - i), v = smooth(y - j); return lerp(lerp(hash(i, j), hash(i + 1, j), u), lerp(hash(i, j + 1), hash(i + 1, j + 1), u), v); }
+const fbm = (x, y) => noise(x, y)*.5 + noise(x*2.1 + 5, y*2.1)*.27 + noise(x*4.3, y*4.3 + 9)*.15 + noise(x*8.7, y*8.7)*.08;
+const RGB = CONFIG.ramp.map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+const LUT = Array.from({ length: 64 }, (_, i) => { const v = i/63*(RGB.length - 1), k = Math.min(RGB.length - 2, v | 0); return `rgb(${RGB[k].map((c, j) => Math.round(lerp(c, RGB[k + 1][j], v - k)))})`; });
+let DPR = 1, WW, HH, cw, ch, cols, rows, now = 0, U = 1;
+const M = { x: .5, y: .5, seen: -9 };
+function size() { DPR = Math.min(2, devicePixelRatio || 1); WW = innerWidth; HH = innerHeight; cv.width = WW*DPR; cv.height = HH*DPR; U = Math.min(WW, HH*1.15); cw = +Q.get("cell") || Math.max(4.4, U/(CONFIG.density || 112)); ch = cw*1.62; cols = Math.ceil(WW/cw); rows = Math.ceil(HH/ch); }
+addEventListener("resize", size); size();
+addEventListener("pointermove", e => { M.x = e.clientX/WW; M.y = e.clientY/HH; M.seen = now; });
+let cells = Array.from({ length: 64 }, () => []);
+// put one letter: brightness 0..1, position in px
+function put(l, x, y, v) { if (v > .03) cells[Math.min(63, clamp(v)*63 | 0)].push(l, x, y); }
+// shade the whole grid: fn(x, y) in units where the short side is 2, returns brightness
+function grid(fn, chars = CONFIG.chars) { for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) { const X = (q + .5)*cw, Y = (r + .5)*ch, v = fn((X - WW/2)/U*2, (Y - HH/2)/U*2, q, r); if (v > .03) { const w = v > .26; put(w ? CONFIG.word ? (CONFIG.word + " ")[(q + r*3) % (CONFIG.word.length + 1)] : chars[Math.min(chars.length - 1, v*chars.length | 0)] : ".:-=+"[Math.min(4, v*18 | 0)], X, Y, v); } } }
+// draw with a normal canvas in greys, then turn every pixel into a letter
+const ink = document.createElement("canvas"), k = ink.getContext("2d", { willReadFrequently: true }), SS = 2;
+function scene(paint, chars = CONFIG.chars, gain = 1) {
+  if (ink.width !== cols*SS || ink.height !== rows*SS) { ink.width = cols*SS; ink.height = rows*SS; }
+  k.setTransform(1, 0, 0, 1, 0, 0); k.globalAlpha = 1; k.globalCompositeOperation = "source-over"; k.fillStyle = "#000"; k.fillRect(0, 0, ink.width, ink.height);
+  k.setTransform(SS*U/2/cw, 0, 0, SS*U/2/ch, WW/2/cw*SS, HH/2/ch*SS); k.lineCap = k.lineJoin = "round"; paint();
+  const d = k.getImageData(0, 0, ink.width, ink.height).data, w = ink.width;
+  for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) { let v = 0; for (let a = 0; a < SS; a++) for (let b = 0; b < SS; b++) v += d[((r*SS + a)*w + q*SS + b)*4]; v = v/(255*SS*SS)*gain; if (v < .035) continue; if (CONFIG.clear) v *= .22 + .78*smooth(Math.max(q*cw - CONFIG.clear, r*ch - 48)/46); v += (hash(q, r) - .5)*.05;
+    put(v > .24 ? CONFIG.word ? (CONFIG.word + " ")[(q + r*3) % (CONFIG.word.length + 1)] : chars[Math.min(chars.length - 1, v*chars.length | 0)] : ".:-=+"[Math.min(4, v*20 | 0)], (q + .5)*cw, (r + .5)*ch, v); }
+}
+// a letter as big pixels: glyph("A") -> [[x, y], ...] centred on 0
+const seen = {}; function glyph(c, h = 9) { const id = c + h; if (seen[id]) return seen[id]; const w = Math.ceil(h*.8), o = document.createElement("canvas").getContext("2d", { willReadFrequently: true }); o.canvas.width = w + 2; o.canvas.height = h + 2; o.font = `800 ${h*1.32}px "JetBrains Mono", monospace`; o.textAlign = "center"; o.textBaseline = "alphabetic"; o.fillStyle = "#fff"; o.fillText(c, w/2 + 1, h + .6); const d = o.getImageData(0, 0, w + 2, h + 2).data, p = []; for (let y = 0; y < h + 2; y++) for (let x = 0; x < w + 2; x++) if (d[(y*(w + 2) + x)*4 + 3] > 110) p.push([x - w/2 - .5, y - h/2 - .5]); return seen[id] = p; }
+const grey = v => { v = Math.round(clamp(v)*255); return `rgb(${v},${v},${v})`; };
+// smooth closed shape through points
+function shape(p, fill, line, lw = .01, open) { k.beginPath(); const n = p.length, P = i => open ? p[Math.max(0, Math.min(n - 1, i))] : p[(i + n) % n]; k.moveTo(...p[0]); for (let i = 0; i < (open ? n - 1 : n); i++) { const a = P(i - 1), b = P(i), c = P(i + 1), d = P(i + 2); k.bezierCurveTo(b[0] + (c[0] - a[0])/6, b[1] + (c[1] - a[1])/6, c[0] - (d[0] - b[0])/6, c[1] - (d[1] - b[1])/6, c[0], c[1]); } if (!open) k.closePath(); if (fill !== null) { k.fillStyle = fill; k.fill(); } if (line) { k.strokeStyle = line; k.lineWidth = lw; k.stroke(); } }
+function rad(x, y, r, a, b) { const o = k.createRadialGradient(x, y, 0, x, y, r); o.addColorStop(0, a); o.addColorStop(1, b); return o; }
+function flush(fillA = .16) {
+  g.font = `800 ${cw*1.6}px "JetBrains Mono", monospace`; g.textAlign = "center"; g.textBaseline = "middle";
+  g.globalAlpha = fillA; if (fillA) cells.forEach((k, i) => { g.fillStyle = LUT[i]; for (let j = 0; j < k.length; j += 3) g.fillRect(k[j+1] - cw/2, k[j+2] - ch/2, cw + .3, ch*.84); });
+  g.globalAlpha = 1; cells.forEach((k, i) => { g.fillStyle = LUT[i]; for (let j = 0; j < k.length; j += 3) g.fillText(k[j], k[j+1], k[j+2]); k.length = 0; });
+}
+function halo(x, y, r, color, a) { const o = g.createRadialGradient(x, y, 0, x, y, r); o.addColorStop(0, color + Math.round(clamp(a)*255).toString(16).padStart(2, "0")); o.addColorStop(1, color + "00"); g.fillStyle = o; g.fillRect(0, 0, WW, HH); }
+const hud = (a, b, c, d) => { document.getElementById("tl").innerHTML = `${a}\n<b>${b}</b>`; document.getElementById("tr").innerHTML = `<b>${c}</b>\n${d}`; };
+// the line at the bottom: type something, press enter
+const who = document.getElementById("who"), fit = () => who.style.width = who.value.length + "ch";
+who.oninput = fit; document.getElementById("f").onsubmit = e => { e.preventDefault(); run(who.value.trim()); };
+addEventListener("pointerdown", e => { window.onTap && onTap(e.clientX/WW, e.clientY/HH); setTimeout(() => who.focus({ preventScroll: true })); }); addEventListener("keydown", () => who.focus());
+const script = Q.get("type") || Q.get("name") || "";
+let auto = script ? Q.get("keys") ? Q.get("keys").split(",").map(Number) : [...script, 0].map((_, i) => 1.2 + i*.2) : null;
+function frame() {
+  now = performance.now()/1000;
+  if (auto && auto.length) { const n = auto.filter(k => now >= k).length; who.value = script.slice(0, Math.min(n, script.length)); fit(); if (n === auto.length) { auto = null; run(script); } }
+  g.setTransform(DPR, 0, 0, DPR, 0, 0); g.globalAlpha = 1; g.fillStyle = CONFIG.back; g.fillRect(0, 0, WW, HH);
+  draw(now); document.getElementById("caret").style.opacity = now % 1 < .55 ? 1 : 0;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+let t1 = -1e9, word = "", Lum = 0;
+const J = [{ x: 0, y: -.3, size: .46, pace: .42, phase: 0, b: 1 }, { x: -.83, y: .12, size: .15, pace: .55, phase: .4, b: .5 }, { x: .84, y: -.42, size: .17, pace: .5, phase: .7, b: .5 }, { x: .72, y: .42, size: .11, pace: .62, phase: .2, b: .4 }, { x: -.7, y: -.72, size: .1, pace: .6, phase: .55, b: .36 }];
+function run(w) { word = w || "glow"; t1 = now; }
+function onTap() { run("glow"); }
+const line = (p, w0, v0, v1) => { for (let i = 0; i < p.length - 1; i++) { const f = i/p.length; k.strokeStyle = grey(lerp(v0, v1, f)); k.lineWidth = w0*(1 - f*.75); k.beginPath(); k.moveTo(...p[i]); k.lineTo(...p[i+1]); k.stroke(); } };
+const wave = (j, f, t, i) => Math.sin(f*5.2 - t*2.3 + i*.55 + j.phase*9)*f*.17*j.size/.46 + Math.sin(f*2.1 - t*1.1 + i*.2)*f*.12*j.size/.46;
+function pulse(j, f) { const u = now - t1; if (u < 0 || u > 1e6) return 0; const d = u*.75 - f*1.1 - (j.b < 1 ? .55 + Math.abs(j.x)*.6 : 0); return Math.exp(-d*d*26); }
+function tail(j, x, y, t, i) { const p = [], L = j.size*(2.5 + hash(i, 3)*1.1); for (let n = 0; n <= 26; n++) { const f = n/26; p.push([x*(1 - f*.35) + wave(j, f, t, i), y + .05*j.size + f*L]); } const s = Lum*.3; line(p, .009*Math.max(.6, j.size/.46), (.42 + s)*j.b, .2*j.b); for (let n = 2; n < 26; n += 3) { const q = pulse(j, n/26)*1.1 + Lum*.35*(.5 + .5*Math.sin(t*3 + n + i)); if (q > .05) { k.fillStyle = grey(q); k.beginPath(); k.arc(p[n][0], p[n][1], .013*Math.max(.5, j.size/.46), 0, 7); k.fill(); } } }
+function ribbon(j, x, y, t, i) { const L = j.size*(1.5 + hash(i)*.5), a = [], b = []; for (let n = 0; n <= 20; n++) { const f = n/20, w = (.055*(1 - f*.7) + .018*Math.sin(f*26 + t*3 + i*2))*j.size/.46, X = x*(1 - f*.55) + wave(j, f, t*.92 + 1, i*1.7)*.8, Y = y + f*L; a.push([X - w, Y]); b.unshift([X + w, Y]); } const g1 = k.createLinearGradient(0, y, 0, y + L); g1.addColorStop(0, grey((.36 + Lum*.34)*j.b)); g1.addColorStop(1, grey(.07)); k.globalAlpha = .72; shape(a.concat(b), g1); k.globalAlpha = 1; }
+function bell(j, w, h, y, push) {
+  const e = [], n = 16, fl = i => Math.sin(i*Math.PI/2)*.02*j.size/.46; e.push([-w, y]); for (let i = 1; i < 10; i++) { const a = Math.PI - i/10*Math.PI; e.push([Math.cos(a)*w*1.04, y - Math.sin(a)*h]); } e.push([w, y]); for (let i = 0; i <= n; i++) { const f = i/n; e.push([w*(1 - f*2)*.97, y + (i % 2 ? .055 : -.005)*j.size/.46*(1 + push) + Math.sin(f*Math.PI)*-.02]); }
+  const G = k.createRadialGradient(-w*.3, y - h*.7, 0, 0, y - h*.25, w*1.25), l = Lum*.32; G.addColorStop(0, grey((.95 + l)*j.b)); G.addColorStop(.35, grey((.42 + l)*j.b)); G.addColorStop(.75, grey((.2 + l)*j.b)); G.addColorStop(1, grey((.62 + l)*j.b)); shape(e, G, grey((.8 + l)*j.b), .012*j.size/.46);
+  k.save(); k.beginPath(); shape(e, null); k.clip(); for (let i = -4; i <= 4; i++) { k.strokeStyle = `rgba(0,0,0,.42)`; k.lineWidth = .012*j.size/.46; k.beginPath(); k.moveTo(i*w*.05, y - h*.98); k.quadraticCurveTo(i*w*.27, y - h*.66, i*w*.245, y + .06); k.stroke(); }
+  for (let i = 0; i < 4; i++) { const x = (i - 1.5)*w*.36; k.strokeStyle = grey((.85 + l)*j.b); k.lineWidth = .02*j.size/.46; k.beginPath(); k.ellipse(x, y - h*(.46 - Math.abs(i - 1.5)*.05), w*.14, h*.1, 0, Math.PI*.95, Math.PI*2.05); k.stroke(); }
+  for (let i = 0; i < 26; i++) { const a = hash(i, 5)*Math.PI, r = Math.sqrt(hash(i, 6)); k.fillStyle = grey(clamp(.5 + .5*Math.sin(now*2.4 + i*2))*(.5 + Lum)*j.b); k.beginPath(); k.arc(Math.cos(a)*r*w*.9, y - Math.sin(a)*r*h*.9, .009*j.size/.46 + .003, 0, 7); k.fill(); } k.restore();
+}
+function draw(t) {
+  const u = t - t1, on = u >= 0 && u < 1e6; Lum = on ? ease(u, .05, .7)*(.75 + .25*Math.sin(u*1.5)) : 0; const flash = on ? Math.exp(-u*2.4)*ease(u, 0, .12) : 0;
+  halo(WW*.5, HH*.36, U*(.7 + .25*Lum), "#1b8dff", .13 + .22*Lum + .25*flash); halo(WW*.5, 0, U*.9, "#0f5fae", .12);
+  scene(() => { for (let i = 0; i < 5; i++) { const x = -1.2 + i*.6 + Math.sin(t*.25 + i)*.14; k.fillStyle = `rgba(255,255,255,${.035 + .02*Math.sin(t*.7 + i*2)})`; k.beginPath(); k.moveTo(x - .05, -1.2); k.lineTo(x + .07, -1.2); k.lineTo(x - .25 + .28, 1.2); k.lineTo(x - .5, 1.2); k.fill(); }
+    for (const j of [...J].reverse()) { k.save(); const mx = M.seen > now - 4 ? (M.x - .5)*.2 : 0; k.translate(j.x + Math.sin(t*.4 + j.phase*8)*.07 + mx*j.b, j.y + Math.sin(t*.55 + j.phase*6)*.045 - .0); k.rotate(Math.sin(t*.45 + j.phase*7)*.1); swim(j, t); k.restore(); } }, CONFIG.chars, 1.25 + Lum*.75 + flash*.6);
+  const px = (x, y) => [x*U/2 + WW/2, y*U/2 + HH/2];
+  for (let i = 0; i < 90; i++) { const d = .3 + hash(i, 1)*.7, x = ((hash(i) + Math.sin(t*.2 + i)*.015) % 1)*2.8 - 1.4, y = 1.2 - ((hash(i, 2) + t*.018*d) % 1)*2.4; put(i % 3 ? "." : ":", ...px(x, y), (.16 + .22*Math.abs(Math.sin(t + i)))*d*(1 + Lum)); }
+  if (on && u < 2.6) for (let q = 0; q < 2; q++) { const r = (u - q*.35)*.8; if (r > 0) for (let i = 0; i < 420; i++) { const a = i/420*6.2832; put("*+:"[i % 3], ...px(Math.cos(a)*r, -.42 + Math.sin(a)*r*.86), clamp(1 - r/1.7)*.7); } }
+  if (on) for (let i = 0; i < 70; i++) { const s = hash(i, 8)*1.6, v = u - s; if (v < 0 || v > 3.2) continue; const a = hash(i, 9)*6.283, r = .3 + v*.24*(1 + hash(i)); put("*", ...px(Math.cos(a)*r, -.35 + Math.sin(a)*r - v*.05), Math.sin(v/3.2*Math.PI)*.95); }
+  flush(.17);
+  hud("JELLYFISH.JS", on ? "GLOWING" : "DRIFTING", `${Math.round(3200 + Math.sin(t*.4)*9)} M DEEP`, on ? "SUNLIGHT: WHO NEEDS IT" : "SUNLIGHT: 0%");
+}
+</script>
+</body>
+</html>
