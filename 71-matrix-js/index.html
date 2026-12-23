@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>matrix.js</title>
+<meta name="description" content="Green code rain that finds a name you type and falls around it. One HTML file, no libraries. Free code by @sicscod.drops">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&display=block">
+<style>
+html,body{margin:0;height:100%;background:#010402;overflow:hidden;font-family:"JetBrains Mono",ui-monospace,monospace;color:#3dff7c}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hud{position:fixed;font-weight:700;font-size:12px;line-height:1.5;letter-spacing:.04em;white-space:pre;pointer-events:none}
+#tl{left:16px;top:12px}#tr{right:16px;top:12px;text-align:right}.hud b{color:#e2ffe9}
+form{position:fixed;left:0;right:0;bottom:32px;margin:0;display:flex;justify-content:center;font-weight:700;font-size:19px;text-shadow:0 0 8px #010402,0 0 8px #010402}
+input{font:inherit;color:#fff;background:none;border:0;outline:0;padding:0;width:0;caret-color:transparent}
+#caret{width:11px;height:23px;background:#3dff7c;display:inline-block;margin-left:1px}
+.credit{position:fixed;left:0;right:0;bottom:9px;text-align:center;font-size:10.5px;opacity:.5}.credit a{color:inherit}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Green code rain that finds a name you type and falls around it."></canvas>
+<div class="hud" id="tl"></div><div class="hud" id="tr"></div>
+<form id="f"><span>matrix.find("</span><input id="who" maxlength="14" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Type and press enter"><i id="caret"></i><span>")</span></form>
+<div class="credit">free code by <a href="https://www.instagram.com/sicscod.drops/" target="_blank" rel="noopener">@sicscod.drops</a></div>
+<script>
+// ===== matrix.js · free code by @sicscod.drops =====
+const Q = new URLSearchParams(location.search);
+const CONFIG = {
+  back: "#010402", chars: "01<>/=+*#", density: 104,
+  ramp: ["#021a09", "#06451c", "#0c9a3c", "#3dff7c", "#a8ffc2", "#ffffff"],
+  code: "アイウエオカキクケコサシスセソタチツテト0123456789",
+};
+
+// every column is a drop with a tail
+function rain(col, row, t) {
+  const speed = 9 + hash(col)*17;
+  const length = 14 + hash(col, 2)*26;
+  const head = (t*speed + hash(col, 3)*200) % (rows + length);
+  const behind = head - row;
+
+  if (behind < 0 || behind > length) return 0;
+  if (behind < 1) return 1;                    // the white tip
+  return Math.pow(1 - behind/length, 1.6)*.62;
+}
+
+// letters of the name stay lit once a drop hits them
+function catchLight(col, row, t) {
+  if (!mask(col, row)) return;
+  if (rain(col, row, t) > .9) lit[row*cols + col] = 1;
+}
+
+// ---------- letters on a grid ----------
+const cv = document.getElementById("c"), g = cv.getContext("2d");
+const clamp = x => x < 0 ? 0 : x > 1 ? 1 : x, lerp = (a, b, k) => a + (b - a)*k, smooth = x => (x = clamp(x), x*x*(3 - 2*x));
+const ease = (t, a, b) => smooth((t - a)/(b - a));
+const hash = (x, y = 0) => { const s = Math.sin(x*127.1 + y*311.7)*43758.5453; return s - Math.floor(s); };
+function noise(x, y) { const i = Math.floor(x), j = Math.floor(y), u = smooth(x - i), v = smooth(y - j); return lerp(lerp(hash(i, j), hash(i + 1, j), u), lerp(hash(i, j + 1), hash(i + 1, j + 1), u), v); }
+const fbm = (x, y) => noise(x, y)*.5 + noise(x*2.1 + 5, y*2.1)*.27 + noise(x*4.3, y*4.3 + 9)*.15 + noise(x*8.7, y*8.7)*.08;
+const RGB = CONFIG.ramp.map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)));
+const LUT = Array.from({ length: 64 }, (_, i) => { const v = i/63*(RGB.length - 1), k = Math.min(RGB.length - 2, v | 0); return `rgb(${RGB[k].map((c, j) => Math.round(lerp(c, RGB[k + 1][j], v - k)))})`; });
+let DPR = 1, WW, HH, cw, ch, cols, rows, now = 0, U = 1;
+const M = { x: .5, y: .5, seen: -9 };
+function size() { DPR = Math.min(2, devicePixelRatio || 1); WW = innerWidth; HH = innerHeight; cv.width = WW*DPR; cv.height = HH*DPR; U = Math.min(WW, HH*1.15); cw = +Q.get("cell") || Math.max(4.4, U/(CONFIG.density || 112)); ch = cw*1.62; cols = Math.ceil(WW/cw); rows = Math.ceil(HH/ch); }
+addEventListener("resize", size); size();
+addEventListener("pointermove", e => { M.x = e.clientX/WW; M.y = e.clientY/HH; M.seen = now; });
+let cells = Array.from({ length: 64 }, () => []);
+// put one letter: brightness 0..1, position in px
+function put(l, x, y, v) { if (v > .03) cells[Math.min(63, clamp(v)*63 | 0)].push(l, x, y); }
+// shade the whole grid: fn(x, y) in units where the short side is 2, returns brightness
+function grid(fn, chars = CONFIG.chars) { for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) { const X = (q + .5)*cw, Y = (r + .5)*ch, v = fn((X - WW/2)/U*2, (Y - HH/2)/U*2, q, r); if (v > .03) { const w = v > .26; put(w ? CONFIG.word ? (CONFIG.word + " ")[(q + r*3) % (CONFIG.word.length + 1)] : chars[Math.min(chars.length - 1, v*chars.length | 0)] : ".:-=+"[Math.min(4, v*18 | 0)], X, Y, v); } } }
+// draw with a normal canvas in greys, then turn every pixel into a letter
+const ink = document.createElement("canvas"), k = ink.getContext("2d", { willReadFrequently: true }), SS = 2;
+function scene(paint, chars = CONFIG.chars, gain = 1) {
+  if (ink.width !== cols*SS || ink.height !== rows*SS) { ink.width = cols*SS; ink.height = rows*SS; }
+  k.setTransform(1, 0, 0, 1, 0, 0); k.globalAlpha = 1; k.globalCompositeOperation = "source-over"; k.fillStyle = "#000"; k.fillRect(0, 0, ink.width, ink.height);
+  k.setTransform(SS*U/2/cw, 0, 0, SS*U/2/ch, WW/2/cw*SS, HH/2/ch*SS); k.lineCap = k.lineJoin = "round"; paint();
+  const d = k.getImageData(0, 0, ink.width, ink.height).data, w = ink.width;
+  for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) { let v = 0; for (let a = 0; a < SS; a++) for (let b = 0; b < SS; b++) v += d[((r*SS + a)*w + q*SS + b)*4]; v = v/(255*SS*SS)*gain; if (v < .035) continue; if (CONFIG.clear) v *= .22 + .78*smooth(Math.max(q*cw - CONFIG.clear, r*ch - 48)/46); v += (hash(q, r) - .5)*.05;
+    put(v > .24 ? CONFIG.word ? (CONFIG.word + " ")[(q + r*3) % (CONFIG.word.length + 1)] : chars[Math.min(chars.length - 1, v*chars.length | 0)] : ".:-=+"[Math.min(4, v*20 | 0)], (q + .5)*cw, (r + .5)*ch, v); }
+}
+// a letter as big pixels: glyph("A") -> [[x, y], ...] centred on 0
+const seen = {}; function glyph(c, h = 9) { const id = c + h; if (seen[id]) return seen[id]; const w = Math.ceil(h*.8), o = document.createElement("canvas").getContext("2d", { willReadFrequently: true }); o.canvas.width = w + 2; o.canvas.height = h + 2; o.font = `800 ${h*1.32}px "JetBrains Mono", monospace`; o.textAlign = "center"; o.textBaseline = "alphabetic"; o.fillStyle = "#fff"; o.fillText(c, w/2 + 1, h + .6); const d = o.getImageData(0, 0, w + 2, h + 2).data, p = []; for (let y = 0; y < h + 2; y++) for (let x = 0; x < w + 2; x++) if (d[(y*(w + 2) + x)*4 + 3] > 110) p.push([x - w/2 - .5, y - h/2 - .5]); return seen[id] = p; }
+const grey = v => { v = Math.round(clamp(v)*255); return `rgb(${v},${v},${v})`; };
+// smooth closed shape through points
+function shape(p, fill, line, lw = .01, open) { k.beginPath(); const n = p.length, P = i => open ? p[Math.max(0, Math.min(n - 1, i))] : p[(i + n) % n]; k.moveTo(...p[0]); for (let i = 0; i < (open ? n - 1 : n); i++) { const a = P(i - 1), b = P(i), c = P(i + 1), d = P(i + 2); k.bezierCurveTo(b[0] + (c[0] - a[0])/6, b[1] + (c[1] - a[1])/6, c[0] - (d[0] - b[0])/6, c[1] - (d[1] - b[1])/6, c[0], c[1]); } if (!open) k.closePath(); if (fill !== null) { k.fillStyle = fill; k.fill(); } if (line) { k.strokeStyle = line; k.lineWidth = lw; k.stroke(); } }
+function rad(x, y, r, a, b) { const o = k.createRadialGradient(x, y, 0, x, y, r); o.addColorStop(0, a); o.addColorStop(1, b); return o; }
+function flush(fillA = .16) {
+  g.font = `800 ${cw*1.6}px "JetBrains Mono", monospace`; g.textAlign = "center"; g.textBaseline = "middle";
+  g.globalAlpha = fillA; if (fillA) cells.forEach((k, i) => { g.fillStyle = LUT[i]; for (let j = 0; j < k.length; j += 3) g.fillRect(k[j+1] - cw/2, k[j+2] - ch/2, cw + .3, ch*.84); });
+  g.globalAlpha = 1; cells.forEach((k, i) => { g.fillStyle = LUT[i]; for (let j = 0; j < k.length; j += 3) g.fillText(k[j], k[j+1], k[j+2]); k.length = 0; });
+}
+function halo(x, y, r, color, a) { const o = g.createRadialGradient(x, y, 0, x, y, r); o.addColorStop(0, color + Math.round(clamp(a)*255).toString(16).padStart(2, "0")); o.addColorStop(1, color + "00"); g.fillStyle = o; g.fillRect(0, 0, WW, HH); }
+const hud = (a, b, c, d) => { document.getElementById("tl").innerHTML = `${a}\n<b>${b}</b>`; document.getElementById("tr").innerHTML = `<b>${c}</b>\n${d}`; };
+// the line at the bottom: type something, press enter
+const who = document.getElementById("who"), fit = () => who.style.width = who.value.length + "ch";
+who.oninput = fit; document.getElementById("f").onsubmit = e => { e.preventDefault(); run(who.value.trim()); };
+addEventListener("pointerdown", e => { window.onTap && onTap(e.clientX/WW, e.clientY/HH); setTimeout(() => who.focus({ preventScroll: true })); }); addEventListener("keydown", () => who.focus());
+const script = Q.get("type") || Q.get("name") || "";
+let auto = script ? Q.get("keys") ? Q.get("keys").split(",").map(Number) : [...script, 0].map((_, i) => 1.2 + i*.2) : null;
+function frame() {
+  now = performance.now()/1000;
+  if (auto && auto.length) { const n = auto.filter(k => now >= k).length; who.value = script.slice(0, Math.min(n, script.length)); fit(); if (n === auto.length) { auto = null; run(script); } }
+  g.setTransform(DPR, 0, 0, DPR, 0, 0); g.globalAlpha = 1; g.fillStyle = CONFIG.back; g.fillRect(0, 0, WW, HH);
+  draw(now); document.getElementById("caret").style.opacity = now % 1 < .55 ? 1 : 0;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+let name = "", t1 = -1e9, lit = new Float32Array(1), M1 = new Uint8Array(1), clock = 0, last = 0, beat = 0;
+const mask = (q, r) => M1[r*cols + q];
+function build() { const o = document.createElement("canvas").getContext("2d", { willReadFrequently: true }), w = o.canvas.width = cols*3, h = o.canvas.height = rows*5; o.fillStyle = "#fff"; o.textAlign = "center"; o.textBaseline = "middle"; let z = 230; const s = name.toUpperCase(); o.font = `800 ${z}px "JetBrains Mono"`; z = Math.min(rows*2.6, z*w*.9/o.measureText(s).width); o.font = `800 ${z}px "JetBrains Mono"`; o.fillText(s, w/2, h*.36);
+  const u = h*.012, cx = w/2, cy = h*.665; o.beginPath(); for (let i = 0; i <= 90; i++) { const a = i/90*6.2832, x = 16*Math.pow(Math.sin(a), 3), y = -(13*Math.cos(a) - 5*Math.cos(2*a) - 2*Math.cos(3*a) - Math.cos(4*a)); o.lineTo(cx + x*u*.62, cy + y*u*.66); } o.fill();
+  const d = o.getImageData(0, 0, w, h).data; M1 = new Uint8Array(cols*rows); for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) { let n = 0; for (let y = 0; y < 5; y++) for (let x = 0; x < 3; x++) n += d[((r*5 + y)*w + q*3 + x)*4 + 3] > 100; M1[r*cols + q] = n > 7 ? (r*5 > h*.52 ? 2 : 1) : 0; } lit = new Float32Array(cols*rows); }
+function run(w) { name = w || "Delly"; t1 = now; build(); }
+function onTap() { run("Delly"); }
+function draw(t) {
+  if (lit.length !== cols*rows) { if (name) build(); else { lit = new Float32Array(cols*rows); M1 = new Uint8Array(cols*rows); } }
+  const u = t - t1, on = u >= 0 && u < 1e6, dt = Math.min(.05, t - last); last = t; const freeze = on && u < .55 ? .12 : on && u < 2.6 ? 2.3 : 1; clock += dt*freeze; const done = on ? ease(u, .7, 3.2) : 0; beat = done >= 1 ? Math.exp(-((u % .86))*5) : 0;
+  halo(WW/2, HH*.42, U*.8, "#18ff66", .05 + .13*done + .1*beat);
+  for (let q = 0; q < cols; q++) for (let r = 0; r < rows; r++) {
+    const i = r*cols + q; if (on && u > .5) { catchLight(q, r, clock); if (M1[i] && hash(q, r) < done) lit[i] = 1; }
+    let v = rain(q, r, clock); const near = done && !M1[i] ? 1 - .72*done : 1; v *= near;
+    if (lit[i]) { v = M1[i] === 2 ? .72 + .28*beat : .84 + .12*Math.sin(t*3 + q*.2) + .1*beat; } else if (M1[i]) v = Math.max(v, .1*clamp(u*3));
+    if (on && u < .5) v = Math.min(1, v*(1 + 2*Math.sin(u/.5*Math.PI)));
+    if (v < .035) continue; const n = Math.floor(clock*(2 + hash(q, r)*5) + hash(r, q)*50), c = lit[i] ? name.toUpperCase()[(q + r) % name.length] : CONFIG.code[Math.floor(hash(n, q*7 + r)*CONFIG.code.length)]; put(c, (q + .5)*cw, (r + .5)*ch, v);
+  }
+  flush(on ? .07 + .1*done : .05);
+  hud("MATRIX.JS", !on ? "SEARCHING" : done < 1 ? "FOUND SOMETHING" : "THERE IS NO SPOON", on ? `${Math.round(done*100)}%` : `${(Math.floor(t*997) % 9000 + 1000)}`, on && done >= 1 ? `THERE IS ${name.toUpperCase().replace(/[<&]/g, "")}` : "SIGNAL");
+}
+</script>
+</body>
+</html>
