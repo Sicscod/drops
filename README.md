@@ -81,6 +81,7 @@ Saw a drop in a video? Its number is the folder.
 | 72 | [💿 Side A](72-side-a) | A music player where the cover opens and the needle drops. |
 | 73 | [🪼 jellyfish.js](73-jellyfish-js) | A jellyfish made of letters that lights up the deep sea. |
 | 74 | [🦆 What to Wear](74-what-to-wear) | Swipe the weather and a small duck changes its outfit. |
+| 75 | [🐈 cat.js](75-cat-js) | A cat in the dark that ignores you until you say fish. |
 
 ## How to use a drop
 1. Open its folder → download `index.html`
