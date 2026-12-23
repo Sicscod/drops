@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Four Digits</title>
+<meta name="description" content="A code screen where four digit boxes bounce, melt together and unlock the app. One HTML file, no libraries. Free code by @sicscod.drops">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=block">
+<style>
+html,body{margin:0;height:100%;background:#efece4;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.credit{position:fixed;left:0;right:0;bottom:7px;text-align:center;font:500 10.5px system-ui,sans-serif;color:#9a968b}.credit a{color:inherit}
+.pre{position:absolute;visibility:hidden}
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="A code screen where four digit boxes bounce, melt together and unlock the app."></canvas>
+<div class="credit">free code by <a href="https://www.instagram.com/sicscod.drops/" target="_blank" rel="noopener">@sicscod.drops</a></div>
+<span class="pre" style="font:600 20px Outfit">a</span><span class="pre" style="font:800 20px Outfit">a</span><span class="pre" style="font:500 20px Outfit">a</span>
+<script>
+// ===== Four Digits · free code by @sicscod.drops =====
+const Q = new URLSearchParams(location.search);
+const CONFIG = {
+  font: "Outfit", back: "#efece4",
+  code: Q.get("code") || "4829",
+  name: Q.get("name") || "Delly",
+  colors: ["#ff5c39", "#ffb800",
+           "#3f7bff", "#00b377"],
+};
+
+// four boxes melt into one
+function verify(t) {
+  const hop   = i => jump(t - i*.09);
+  const melt  = ease(t, .75, 1.35);
+  const spin  = t*melt*7;
+  const tick  = ease(t, 2.05, 2.4);
+  const flood = ease(t, 2.6, 3.3);
+
+  goo(() => CONFIG.colors.forEach((c, i) => {
+    const a = i*Math.PI/2 + spin;
+    const r = 34*(1 - ease(t, 1.7, 2.05));
+    const x = lerp(slot(i), 195 + Math.cos(a)*r, melt);
+    const y = lerp(388, 388 + Math.sin(a)*r, melt);
+    blob(x, y - hop(i), lerp(66, 58, melt),
+      lerp(20, 29, melt), c);
+  }));
+
+  if (flood) circle(388, flood*760, "#00b377");
+  check(195, 388, lerp(34, 74, flood), "#fff", 7, tick);
+  welcome(t - 3.1);
+}
+
+// ---------- tiny canvas kit ----------
+const W = 390, H = 844, cv = document.getElementById("c"), g = cv.getContext("2d");
+const clamp = x => x < 0 ? 0 : x > 1 ? 1 : x, lerp = (a, b, k) => a + (b - a)*k;
+const smooth = x => (x = clamp(x), x < .5 ? 4*x*x*x : 1 - Math.pow(-2*x + 2, 3)/2);
+const ease = (t, a, b) => smooth((t - a)/(b - a)), out = x => 1 - Math.pow(1 - clamp(x), 3);
+const spring = (t, f = 9, d = 7) => t <= 0 ? 0 : 1 - Math.exp(-d*t)*Math.cos(f*t);
+const rnd = i => { const s = Math.sin(i*127.1 + 11.7)*43758.5453; return s - Math.floor(s); };
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const blend = (a, b, k) => { a = hex(a); b = hex(b); return "#" + a.map((v, i) => Math.round(lerp(v, b[i], clamp(k))).toString(16).padStart(2, "0")).join(""); };
+function box(x, y, w, h, r, fill, line, lw = 1.5) { g.beginPath(); g.roundRect(x, y, Math.max(0, w), Math.max(0, h), Math.max(0, Math.min(r, w/2, h/2))); if (fill) { g.fillStyle = fill; g.fill(); } if (line) { g.strokeStyle = line; g.lineWidth = lw; g.stroke(); } }
+function dot(x, y, r, fill) { g.beginPath(); g.arc(x, y, Math.max(0, r), 0, 7); g.fillStyle = fill; g.fill(); }
+function text(s, x, y, size, weight, fill, align = "left", face = CONFIG.font) { g.font = `${weight} ${size}px "${face}", system-ui, sans-serif`; g.textAlign = align; g.textBaseline = "alphabetic"; g.fillStyle = fill; g.fillText(s, x, y); }
+function path(pts, color, w, upto = 1) { g.strokeStyle = color; g.lineWidth = w; g.lineCap = g.lineJoin = "round"; g.beginPath(); let len = 0, seg = []; for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1]); seg.push(d); len += d; } let left = len*clamp(upto); if (left <= 0) return; g.moveTo(...pts[0]); for (let i = 1; i < pts.length && left > 0; i++) { const k = Math.min(1, left/seg[i-1]); g.lineTo(lerp(pts[i-1][0], pts[i][0], k), lerp(pts[i-1][1], pts[i][1], k)); left -= seg[i-1]; } g.stroke(); }
+const check = (x, y, s, color, w, k) => path([[x - s*.5, y + s*.02], [x - s*.14, y + s*.38], [x + s*.54, y - s*.36]], color, w, k);
+function at(x, y, scale, rot, fn, alpha = 1) { if (alpha <= 0) return; g.save(); g.globalAlpha *= clamp(alpha); g.translate(x, y); g.rotate(rot); g.scale(scale, scale); fn(); g.restore(); }
+function shade(blur, y, color, fn) { g.save(); g.shadowBlur = blur*DPR*S; g.shadowOffsetY = y*DPR*S; g.shadowColor = color; fn(); g.restore(); }
+let DPR = 2, S = 1, OX = 0, OY = 0, now = 0, hits = [];
+const M = { x: 0, y: 0, down: false };
+const hit = (x, y, w, h, fn) => hits.push([x, y, w, h, fn]);
+const over = (x, y, w, h) => M.x >= x && M.x <= x + w && M.y >= y && M.y <= y + h;
+function size() { DPR = Math.min(3, Math.max(2, devicePixelRatio || 1)); cv.width = innerWidth*DPR; cv.height = innerHeight*DPR; S = Math.min(innerWidth/W, innerHeight/H); OX = (innerWidth - W*S)/2; OY = (innerHeight - H*S)/2; }
+addEventListener("resize", size); size();
+const place = e => { M.x = (e.clientX - OX)/S; M.y = (e.clientY - OY)/S; };
+cv.addEventListener("pointermove", e => { place(e); window.onDrag && M.down && onDrag(M.x, M.y); });
+cv.addEventListener("pointerdown", e => { place(e); M.down = true; window.onDrag && onDrag(M.x, M.y, true); });
+addEventListener("pointerup", e => { place(e); if (M.down) { M.down = false; window.onDrop && onDrop(M.x, M.y); for (const [x, y, w, h, fn] of [...hits].reverse()) if (over(x, y, w, h)) { fn(); break; } } });
+function frame() {
+  now = performance.now()/1000; hits = [];
+  g.setTransform(DPR, 0, 0, DPR, 0, 0); g.globalAlpha = 1; g.fillStyle = CONFIG.back; g.fillRect(0, 0, innerWidth, innerHeight);
+  g.translate(OX, OY); g.scale(S, S); g.save(); g.beginPath(); g.roundRect(0, 0, W, H + 2, innerWidth > innerHeight ? 44 : 0); g.clip();
+  draw(now); g.restore(); cv.style.cursor = hits.some(h => over(...h)) ? "pointer" : "default";
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+let state = "wait", t0 = 0, sms = 0;
+const slot = i => 78 + i*78, jump = t => t > 0 && t < .5 ? Math.sin(t/.5*Math.PI)*34 : 0;
+const goo = fn => fn(), circle = (y, r, c) => dot(195, y, r, c);
+function blob(x, y, s, r, c) { box(x - s/2, y - s/2, s, s, r, c); }
+function heading() {
+  text("Enter the code", 195, 202, 34, 700, "#16161a", "center"); text("We sent it to •••  ••42", 195, 234, 16.5, 400, "#77736a", "center");
+}
+function keypad(a) {
+  if (a <= 0) return; g.save(); g.globalAlpha = a; g.translate(0, (1 - a)*60);
+  "123456789 0<".split("").forEach((k, i) => { if (k === " ") return; const x = 34 + (i % 3)*110, y = 522 + (i/3 | 0)*70; if (over(x, y, 102, 60)) box(x, y, 102, 60, 18, "#e2ded3");
+    text(k === "<" ? "⌫" : k, x + 51, y + 40, 27, 500, "#16161a", "center"); if (state === "wait" || state === "type") hit(x, y, 102, 60, () => press(k)); }); g.restore();
+}
+let digits = [];                                       // [digit, time it landed]
+function press(k) { if (k === "<") digits.pop(); else if (digits.length < 4) digits.push([k, now]); if (digits.length === 4) { state = "check"; t0 = now + .45; } }
+function boxes(t) {
+  for (let i = 0; i < 4; i++) {
+    const d = digits[i], k = d ? spring(now - d[1], 14, 8) : 0, x = slot(i), on = digits.length === i;
+    const filled = clamp((d ? now - d[1] : 0)*11);
+    box(x - 33, 388 - 33, 66, 66, 20, blend("#ffffff", CONFIG.colors[i], filled), on ? "#16161a" : filled ? null : "#d6d1c4", on ? 2.4 : 1.5);
+    if (on && now % 1 < .55) box(x - 1.2, 372, 2.4, 32, 1, "#16161a");
+    if (d) at(x, 388 + (1 - k)*-46, .55 + .45*k, (1 - k)*.5, () => text(d[0], 0, 12, 36, 700, "#fff", "center"), filled);
+  }
+}
+function message(t) {                                  // the SMS that drops from the top
+  if (t < 0) return; const gone = sms ? ease(now, sms, sms + .35) : 0, y = lerp(-90, 58, spring(t, 8, 7)) - gone*170;
+  shade(26, 10, "rgba(40,30,10,.22)", () => box(14, y, 362, 78, 24, "#ffffff"));
+  box(28, y + 17, 44, 44, 13, "#00b377"); g.fillStyle = "#fff"; g.beginPath(); g.ellipse(50, y + 38, 13, 11, 0, 0, 7); g.fill(); g.beginPath(); g.moveTo(41, y + 44); g.lineTo(39, y + 53); g.lineTo(50, y + 48); g.fill();
+  text("Your code is " + CONFIG.code, 86, y + 35, 17, 600, "#16161a"); text("Tap to fill it in", 86, y + 57, 14.5, 400, "#77736a"); text("now", 356, y + 34, 13, 400, "#a29d91", "right");
+  if (!sms) hit(14, y, 362, 78, () => { sms = now; digits = []; state = "type"; });
+}
+function welcome(t) {
+  if (t < 0) return; at(195, 388 - ease(t, 0, .5)*0, 1, 0, () => {});
+  const w = `Hi, ${CONFIG.name}`; at(195, 520 + (1 - spring(t, 8, 6))*50, 1, 0, () => text(w, 0, 0, 52, 800, "#fff", "center"), t*5);
+  at(195, 556, 1, 0, () => text("You're in.", 0, 0, 19, 500, "#d3f5e8", "center"), (t - .35)*3);
+  for (let i = 0; i < 46; i++) { const a = rnd(i)*6.28, v = 190 + rnd(i + 50)*330, u = t, x = 195 + Math.cos(a)*v*(1 - Math.exp(-u*2.4)), y = 388 + Math.sin(a)*v*(1 - Math.exp(-u*2.4)) + u*u*70; at(x, y, 1, a + u*(4 + rnd(i)*5), () => box(-6, -4, 12, 8, 2, ["#ff5c39", "#ffb800", "#ffffff", "#bff3df", "#3f7bff"][i % 5]), 2.6 - u); }
+  if (t > 2) hit(0, 0, W, H, () => { state = "wait"; digits = []; sms = 0; born = now; });
+}
+let born = 0;
+function draw(t) {
+  const u = state === "check" ? now - t0 : -1;
+  if (state === "type") { const n = Math.min(4, Math.floor((now - sms - .18)/.17) + 1); while (digits.length < n) press(CONFIG.code[digits.length]); }
+  const dim = 1 - ease(u, .6, 1); g.globalAlpha = dim; heading(); g.globalAlpha = 1; keypad(1 - ease(u, .5, .95));
+  if (u < 0) boxes(t); else { verify(u); if (u < .75) digits.forEach((d, i) => at(slot(i), 388 - jump(u - i*.09), 1, 0, () => text(d[0], 0, 12, 36, 700, "#fff", "center"), (0.75 - u)*6)); if (u > .9 && u < 2.7) text(u < 2.05 ? "Checking" : "That's you", 195, 486, 18, 600, "#16161a", "center"); }
+  if (state !== "check" || sms) message(now - born - .25);
+}
+</script>
+</body>
+</html>
