@@ -76,6 +76,7 @@ Saw a drop in a video? Its number is the folder.
 | 67 | [🕳️ blackhole.js](67-blackhole-js) | A black hole made of letters that eats whatever you type. |
 | 68 | [🌄 Slow Evening](68-slow-evening) | Drag the sun and the whole valley goes from morning to a starry night. |
 | 69 | [🌹 rose.js](69-rose-js) | A rose made of letters that blooms from a name. |
+| 70 | [🧾 Paid](70-paid) | Slide to pay: the card dives into the slot and a paper receipt prints out. |
 
 ## How to use a drop
 1. Open its folder → download `index.html`
